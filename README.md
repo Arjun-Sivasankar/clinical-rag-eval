@@ -8,9 +8,9 @@ one machine: a laptop with an RTX 5060, or a Mac mini with an M4.
 **Results page:** https://arjun-sivasankar.github.io/clinical-rag-eval/ (charts and tables,
 rebuilt from `results/` on every change).
 
-**Status:** retrieval (M1), reranking (M2), the model server and the query-rewriting comparison
-are done. Answer generation, RAGAS, the validated LLM judge, Langfuse tracing and the API in
-Docker come next; see the [milestones](https://github.com/Arjun-Sivasankar/clinical-rag-eval/milestones).
+**Status:** retrieval (M1), reranking (M2), the model server, the query-rewriting comparison and
+the answers to all 1,000 questions are done. RAGAS, the validated LLM judge, Langfuse tracing and
+the API in Docker come next; see the [milestones](https://github.com/Arjun-Sivasankar/clinical-rag-eval/milestones).
 
 ## Results (retrieval, 1,000 PubMedQA questions, 62,249-abstract corpus)
 
@@ -120,8 +120,30 @@ p-value adjusted for the six comparisons of its family, in `results/m*_significa
 ## Answer quality (M3)
 
 <!-- answers:start -->
-No answer runs have finished yet.
+### Answers to all questions
+
+Pipeline: `hybrid_dbsf+rerank_parent` (ncbi/MedCPT-Cross-Encoder), top 3 abstracts. Generator: `mlx-community/Qwen3-1.7B-bf16` (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX bf16). Retrieval was run earlier (Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32).
+
+| Questions | Accuracy | Macro-F1 | Accuracy / macro-F1 of always saying "yes" | Gold abstract in the context | Cites the gold abstract | No label found | Generation p50 / p95 (s) |
+|---|---|---|---|---|---|---|---|
+| 1,000 | 0.400 | 0.350 | 0.552 / 0.237 | 0.969 | 0.591 | 34 | 6.6 / 9.5 |
 <!-- answers:end -->
+
+- **The answers are less accurate than always saying "yes".** Qwen3-1.7B's accuracy is 0.400, and
+  always saying "yes" scores 0.552. Its macro-F1, which weighs the three labels equally, is
+  higher: 0.350 against 0.237.
+- **Missing abstracts alone don't explain it.** The right abstract is among the three in the
+  prompt for 969 of the 1,000 questions. Even if the other 31 became correct and nothing else
+  changed, the accuracy would be at most 0.431. Whether the other abstracts in the prompt
+  distract the model isn't tested.
+- The model says "maybe" for 470 questions, but only 110 have that expert label. 421 of the 470
+  have the label yes or no.
+- 34 answers have no usable label and count as wrong. 8 answers reached the 256-token limit, but
+  all of them still have a label.
+- The prompt and the settings weren't changed after seeing these scores. No questions were held
+  out here to tune them on. Why the model says "maybe" so often isn't tested either.
+- Per-question answers and settings are in `results/m3_generate_rerank.*`. Only the generation
+  is timed there. The search and reranking times are in `results/m3_retrieval_mac.json`.
 
 ## How it works
 
