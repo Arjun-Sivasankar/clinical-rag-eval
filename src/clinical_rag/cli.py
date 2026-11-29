@@ -198,7 +198,10 @@ def cmd_eval_retrieval(args) -> None:
         rerank_parents=args.rerank_parents,
     )
     systems = args.systems.split(",")
-    results = evaluate_systems(retriever, systems, queries, chunk_limit=args.chunk_limit)
+    rewrites, rewrites_meta = _load_rewrites(s.results_dir, args.rewrites)
+    results = evaluate_systems(
+        retriever, systems, queries, chunk_limit=args.chunk_limit, rewrites=rewrites
+    )
     summaries = [summary for summary, _ in results]
     per_query = {system: rows for system, (_, rows) in zip(systems, results, strict=True)}
     # Embedded (local) mode has no server info endpoint.
@@ -220,31 +223,101 @@ def cmd_eval_retrieval(args) -> None:
         # abstracts found in the base retriever's top max(chunk_limit, prefetch_limit) chunks
         "rerank_depth": args.rerank_depth if any(x.endswith("+rerank") for x in systems) else None,
         "rerank_parents": args.rerank_parents if "rerank_parent" in args.systems else None,
+        "rewrites": rewrites_meta,
     }
     path = write_results(s.results_dir, args.name, summaries, per_query, meta)
     print(format_table(summaries))
     log.info("wrote %s", path)
 
 
-def cmd_generate(args) -> None:
-    """Answer the questions with the RAG pipeline. Resumable: rows already in
-    results/<name>.jsonl are kept and skipped."""
+def _sha256(path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+
+
+def _load_rewrites(results_dir, name: str) -> tuple[dict[str, dict] | None, dict | None]:
+    """A `crag rewrite` run as (qid -> row, details to save with the results)."""
+    if not name:
+        return None, None
+    path = results_dir / f"{name}.jsonl"
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    config = json.loads(path.with_suffix(".config.json").read_text(encoding="utf-8"))
+    return {r["qid"]: r for r in rows}, {"run": name, "sha256": _sha256(path), **config}
+
+
+def cmd_rewrite(args) -> None:
+    """Rewrite every question into a search query and save it, for `eval-retrieval --rewrites`.
+    Resumable like `generate`."""
+    from collections import Counter
     from datetime import UTC, datetime
 
     from tqdm import tqdm
 
-    from .encoders import FastEmbedBM25Encoder, SentenceTransformerEncoder
-    from .generate import LLMClient
-    from .hardware import hardware_info, machine
-    from .index import make_client
-    from .rag import RAGPipeline, open_run, summarise
-    from .rerank import CrossEncoderReranker
-    from .retrieve import Retriever
+    from .generate import REWRITE_SYSTEM, LLMClient, parse_rewrite, rewrite_messages
+    from .metrics import percentiles
+    from .rag import open_run
 
     s = get_settings()
     queries = pd.read_parquet(s.data_dir / "queries.parquet")
     if args.limit_queries:
         queries = queries.head(args.limit_queries)
+    rows_path = s.results_dir / f"{args.name}.jsonl"
+    config = {
+        "task": "rewrite",
+        "model": args.model,
+        "model_revision": args.model_revision,
+        "backend": args.backend,
+        "generator_hardware": args.generator_hardware,
+        "prompt_sha256": hashlib.sha256(REWRITE_SYSTEM.encode()).hexdigest()[:16],
+        "max_tokens": 64,
+    }
+    done = open_run(rows_path, config)
+    with (
+        LLMClient(args.base_url, args.model) as llm,
+        open(rows_path, "a", encoding="utf-8", newline="\n") as f,
+    ):
+        for row in tqdm(queries.itertuples(index=False), total=len(queries), desc=args.name):
+            if row.qid in done:
+                continue
+            c = llm.chat(rewrite_messages(row.question), max_tokens=config["max_tokens"])
+            query = parse_rewrite(c.text, fallback="")
+            out = {
+                "qid": row.qid,
+                "query": query or row.question,
+                "fallback": not query,  # empty reply: the original question is used
+                "completion_tokens": c.completion_tokens,
+                "ms": c.latency_ms,
+            }
+            f.write(json.dumps(out) + "\n")
+            f.flush()
+            done[row.qid] = out
+    rows = [done[q] for q in queries["qid"] if q in done]
+    summary = {
+        "n": len(rows),
+        "fallbacks": sum(r["fallback"] for r in rows),
+        "hit_token_limit": sum(r["completion_tokens"] == config["max_tokens"] for r in rows),
+        "query_words": percentiles([len(r["query"].split()) for r in rows]),
+        "latency_ms": percentiles([r["ms"] for r in rows]),
+    }
+    repeated = Counter(r["query"] for r in rows).most_common(1)
+    summary["most_repeated_query"] = repeated[0][1] if repeated else 0
+    meta = {**config, "finished_utc": datetime.now(UTC).isoformat(timespec="seconds")}
+    (s.results_dir / f"{args.name}.json").write_text(
+        json.dumps({"meta": meta, "summary": summary}, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    log.info("%s: %s", args.name, summary)
+
+
+def _live_answers(args, s, llm):
+    """(function that answers a row with live retrieval, its part of the run settings)."""
+    from .encoders import FastEmbedBM25Encoder, SentenceTransformerEncoder
+    from .hardware import hardware_info, machine
+    from .index import make_client
+    from .rag import RAGPipeline
+    from .rerank import CrossEncoderReranker
+    from .retrieve import Retriever
+
     index_meta = json.loads((s.data_dir / "index_meta.json").read_text(encoding="utf-8"))
     retriever = Retriever(
         make_client(s.qdrant_location),
@@ -256,52 +329,101 @@ def cmd_generate(args) -> None:
         else None,
         parents=_load_parents(),
     )
-    llm = LLMClient(args.base_url, args.model)
     pipe = RAGPipeline(
         retriever, llm, retriever.parents, args.system, args.top_k, args.rewrite, args.max_tokens
     )
-    rows_path = s.results_dir / f"{args.name}.jsonl"
-    hardware = hardware_info()
     reranker = retriever.reranker
-    # Part of the resume check, so a run never mixes rows (or latencies) from two set-ups.
-    run_config = {
-        "model": args.model,
-        "backend": args.backend,
-        "generator_hardware": args.generator_hardware,
-        "retrieval_machine": machine(hardware),
+    settings = {
+        "retrieval": "live",
+        "retrieval_machine": machine(hardware_info()),
         "device": retriever.dense.device,
         "dense_dtype": retriever.dense.dtype,
         "reranker_dtype": reranker.dtype if reranker else None,
-        "system": args.system,
         "reranker": args.reranker if "+rerank" in args.system else None,
-        "top_k": args.top_k,
         "rewrite": args.rewrite,
-        "max_tokens": args.max_tokens,
         "dense_model": s.dense_model,
         "bm25_avg_len": index_meta.get("bm25_avg_len"),
     }
-    done = open_run(rows_path, run_config)
-    with open(rows_path, "a", encoding="utf-8", newline="\n") as f:
-        for row in tqdm(queries.itertuples(index=False), total=len(queries), desc=args.name):
-            if row.qid in done:
-                continue
-            out = {
-                "qid": row.qid,
-                "gold_pmid": row.gold_pmid,
-                "gold_label": row.final_decision,
-                **pipe.run(row.question),
-            }
-            f.write(json.dumps(out) + "\n")
-            f.flush()
-            done[row.qid] = out
-    llm.close()
+    return lambda row: pipe.run(row.question), settings
+
+
+def _saved_answers(args, s, llm):
+    """The same, with the abstracts of a saved `eval-retrieval` run instead of live retrieval."""
+    from .hardware import describe
+    from .rag import answer_saved
+
+    run_path = s.results_dir / "runs" / f"{args.retrieval_run}_{args.system}.jsonl"
+    top10 = {
+        r["qid"]: r["top10"]
+        for r in map(json.loads, run_path.read_text(encoding="utf-8").splitlines())
+    }
+    meta = json.loads((s.results_dir / f"{args.retrieval_run}.json").read_text("utf-8"))["meta"]
+    parents = _load_parents()
+    settings = {
+        "retrieval": f"saved: {run_path.name}",
+        "retrieval_sha256": _sha256(run_path),
+        "retrieval_hardware": describe(meta),
+        "reranker": meta.get("reranker") if "+rerank" in args.system else None,
+        "rewrites": meta.get("rewrites") if args.system.endswith("@rewrite") else None,
+        "dense_model": meta.get("dense_model"),
+        "bm25_avg_len": meta.get("bm25_avg_len"),
+    }
+
+    def run(row):
+        return answer_saved(llm, row.question, top10[row.qid], parents, args.top_k, args.max_tokens)
+
+    return run, settings
+
+
+def cmd_generate(args) -> None:
+    """Answer the questions, retrieving live or from a saved retrieval run. Resumable: rows
+    already in results/<name>.jsonl are kept and skipped."""
+    from datetime import UTC, datetime
+
+    from tqdm import tqdm
+
+    from .generate import ANSWER_SYSTEM, LLMClient
+    from .rag import open_run, summarise
+
+    if args.retrieval_run and args.rewrite:
+        raise SystemExit("--rewrite needs live retrieval; use a saved @rewrite system instead")
+    s = get_settings()
+    queries = pd.read_parquet(s.data_dir / "queries.parquet")
+    if args.limit_queries:
+        queries = queries.head(args.limit_queries)
+    rows_path = s.results_dir / f"{args.name}.jsonl"
+    with LLMClient(args.base_url, args.model) as llm:
+        answers = _saved_answers if args.retrieval_run else _live_answers
+        answer_row, retrieval_settings = answers(args, s, llm)
+        # Part of the resume check, so a run never mixes rows (or latencies) from two set-ups.
+        run_config = {
+            "model": args.model,
+            "model_revision": args.model_revision,
+            "backend": args.backend,
+            "generator_hardware": args.generator_hardware,
+            "system": args.system,
+            "top_k": args.top_k,
+            "max_tokens": args.max_tokens,
+            "prompt_sha256": hashlib.sha256(ANSWER_SYSTEM.encode()).hexdigest()[:16],
+            **retrieval_settings,
+        }
+        done = open_run(rows_path, run_config)
+        with open(rows_path, "a", encoding="utf-8", newline="\n") as f:
+            for row in tqdm(queries.itertuples(index=False), total=len(queries), desc=args.name):
+                if row.qid in done:
+                    continue
+                out = {
+                    "qid": row.qid,
+                    "gold_pmid": row.gold_pmid,
+                    "gold_label": row.final_decision,
+                    **answer_row(row),
+                }
+                f.write(json.dumps(out) + "\n")
+                f.flush()
+                done[row.qid] = out
     rows = [done[q] for q in queries["qid"] if q in done]
     summary = summarise(rows)
-    meta = {
-        **run_config,
-        "retrieval_hardware": hardware,
-        "finished_utc": datetime.now(UTC).isoformat(timespec="seconds"),
-    }
+    meta = {**run_config, "finished_utc": datetime.now(UTC).isoformat(timespec="seconds")}
     (s.results_dir / f"{args.name}.json").write_text(
         json.dumps({"meta": meta, "summary": summary}, indent=2) + "\n",
         encoding="utf-8",
@@ -515,12 +637,16 @@ def main(argv: list[str] | None = None) -> None:
     pe.add_argument(
         "--rerank-parents", type=int, default=20, help="abstracts passed to `+rerank_parent`"
     )
+    pe.add_argument(
+        "--rewrites", default="", help="`crag rewrite` run, for systems that end in @rewrite"
+    )
     pe.add_argument("--name", default="m1_retrieval")
     pe.set_defaults(fn=cmd_eval_retrieval)
 
     pg = sub.add_parser("generate", help="answer questions with the RAG pipeline (resumable)")
     pg.add_argument("--base-url", required=True, help="OpenAI-compatible API, e.g. .../v1")
     pg.add_argument("--model", required=True, help="model name as the server knows it")
+    pg.add_argument("--model-revision", required=True, help="model commit the server loaded")
     pg.add_argument("--backend", required=True, help="serving stack, e.g. 'vllm 0.x' or 'mlx-lm'")
     pg.add_argument(
         "--generator-hardware", required=True, help="where the model runs, e.g. 'Mac mini M4'"
@@ -528,11 +654,26 @@ def main(argv: list[str] | None = None) -> None:
     pg.add_argument("--system", default="hybrid_dbsf+rerank_parent")
     pg.add_argument("--reranker", default="ncbi/MedCPT-Cross-Encoder")
     pg.add_argument("--top-k", type=int, default=3, help="abstracts given to the generator")
+    pg.add_argument(
+        "--retrieval-run",
+        default="",
+        help="use the abstracts saved by this eval-retrieval run for --system (no Qdrant needed)",
+    )
     pg.add_argument("--rewrite", action="store_true", help="rewrite the query before retrieval")
     pg.add_argument("--max-tokens", type=int, default=256)
     pg.add_argument("--limit-queries", type=int, default=0)
     pg.add_argument("--name", required=True, help="results/<name>.jsonl and .json")
     pg.set_defaults(fn=cmd_generate)
+
+    pw = sub.add_parser("rewrite", help="rewrite the questions into search queries (resumable)")
+    pw.add_argument("--base-url", required=True, help="OpenAI-compatible API, e.g. .../v1")
+    pw.add_argument("--model", required=True)
+    pw.add_argument("--model-revision", required=True, help="model commit the server loaded")
+    pw.add_argument("--backend", required=True)
+    pw.add_argument("--generator-hardware", required=True)
+    pw.add_argument("--limit-queries", type=int, default=0)
+    pw.add_argument("--name", required=True, help="results/<name>.jsonl and .json")
+    pw.set_defaults(fn=cmd_rewrite)
 
     pj = sub.add_parser("judge-validate", help="judge agreement with expert labels (resumable)")
     pj.add_argument("--base-url", required=True)
