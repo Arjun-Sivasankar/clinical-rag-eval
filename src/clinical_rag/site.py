@@ -39,12 +39,14 @@ svg .hit{fill:transparent}svg g.row:hover .dot{stroke:var(--ink);stroke-width:2}
 a{color:var(--mark)}
 """
 
+LABEL_WIDTH = 330  # px, left of every chart
+
 
 def dot_plot(
     rows: list[dict], value, fmt: str, lo: float, hi: float, ticks: list[float], unit: str = ""
 ) -> str:
     """Horizontal dot plot, one row per pipeline, one shared axis from lo to hi."""
-    label_w, plot_w, row_h, top = 330, 560, 26, 24
+    label_w, plot_w, row_h, top = LABEL_WIDTH, 560, 26, 24
     # 40 px on the right, so that a centred tick label such as "2000 ms" fits
     width, height = label_w + plot_w + 40, top + row_h * len(rows) + 28
 

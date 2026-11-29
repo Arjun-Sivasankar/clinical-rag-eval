@@ -56,7 +56,7 @@ ROWS = [
         "hybrid_dbsf+rerank_parent",
     ),
     (
-        "Query rewriting + hybrid + MedCPT, abstracts",
+        "Query rewriting + DBSF + MedCPT, abstracts",
         "m3_retrieval_mac",
         "hybrid_dbsf+rerank_parent@rewrite",
     ),

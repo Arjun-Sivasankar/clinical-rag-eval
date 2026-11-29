@@ -6,7 +6,7 @@ import re
 import pytest
 
 from clinical_rag.report import ROWS, build, by_hardware, collect
-from clinical_rag.site import build_page, dot_plot, pretty_run
+from clinical_rag.site import LABEL_WIDTH, build_page, dot_plot, pretty_run
 
 
 def _summary(system, r1, p95, rerank=False):
@@ -206,7 +206,7 @@ def test_labels_fit_the_chart():
     """About 7 px per character at 12 px: labels must fit left of the plot, and the last tick
     label must fit on the right."""
     for label, _, _ in ROWS:
-        assert len(label) * 7 <= 330 - 12, label
+        assert len(label) * 7 <= LABEL_WIDTH - 12, label
     svg = dot_plot([{"v": 1.0, "label": "a"}], lambda r: r["v"], ".0f", 0, 2000, [0, 2000], " ms")
     width = float(re.search(r'viewBox="0 0 (\d+) ', svg).group(1))
     last_tick = float(re.findall(r'<text x="([\d.]+)"[^>]*>2000 ms</text>', svg)[0])
