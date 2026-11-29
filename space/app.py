@@ -12,7 +12,7 @@ import gradio as gr  # noqa: E402
 
 from clinical_rag.demo import RERANKER, Demo  # noqa: E402
 
-DEMO = Demo.load(Path(__file__).parent / "data")
+DEMO = Demo.load(Path(os.environ.get("CRAG_DEMO_DATA", Path(__file__).parent / "data")))
 META = DEMO.meta
 REPO = "https://github.com/Arjun-Sivasankar/clinical-rag-eval"
 

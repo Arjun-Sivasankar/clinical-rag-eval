@@ -37,4 +37,5 @@ pip install gradio==6.32.0
 python space/app.py      # http://127.0.0.1:7860
 ```
 
-`space/data` isn't in git. This demo hasn't been published.
+`space/data` isn't in git. `CRAG_DEMO_DATA` can point to another folder. This demo hasn't been
+published.
