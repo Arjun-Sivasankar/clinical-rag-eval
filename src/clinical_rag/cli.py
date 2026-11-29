@@ -171,7 +171,7 @@ def cmd_index(args) -> None:
 
 def cmd_eval_retrieval(args) -> None:
     from .encoders import FastEmbedBM25Encoder, SentenceTransformerEncoder
-    from .evaluate import evaluate_systems, format_table, write_results
+    from .evaluate import REWRITE, evaluate_systems, format_table, write_results
     from .index import make_client
     from .rerank import CrossEncoderReranker
     from .retrieve import Retriever
@@ -198,7 +198,7 @@ def cmd_eval_retrieval(args) -> None:
         rerank_parents=args.rerank_parents,
     )
     systems = args.systems.split(",")
-    rewrites, rewrites_meta = _load_rewrites(s.results_dir, args.rewrites)
+    rewrites, rewrites_meta = _load_rewrites(s, args.rewrites)
     results = evaluate_systems(
         retriever, systems, queries, chunk_limit=args.chunk_limit, rewrites=rewrites
     )
@@ -221,9 +221,12 @@ def cmd_eval_retrieval(args) -> None:
         "reranker_dtype": retriever.reranker.dtype if retriever.reranker else None,
         # chunk mode reranks the top rerank_depth chunks; parent mode the top rerank_parents
         # abstracts found in the base retriever's top max(chunk_limit, prefetch_limit) chunks
-        "rerank_depth": args.rerank_depth if any(x.endswith("+rerank") for x in systems) else None,
+        "rerank_depth": args.rerank_depth
+        if any(x.removesuffix(REWRITE).endswith("+rerank") for x in systems)
+        else None,
         "rerank_parents": args.rerank_parents if "rerank_parent" in args.systems else None,
         "rewrites": rewrites_meta,
+        **_input_hashes(s),
     }
     path = write_results(s.results_dir, args.name, summaries, per_query, meta)
     print(format_table(summaries))
@@ -234,13 +237,28 @@ def _sha256(path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
 
 
-def _load_rewrites(results_dir, name: str) -> tuple[dict[str, dict] | None, dict | None]:
+def _input_hashes(s) -> dict[str, str]:
+    """Checksums of the questions and abstracts, so runs on different data are never mixed."""
+    return {
+        "queries_sha256": _sha256(s.data_dir / "queries.parquet"),
+        "docs_sha256": _sha256(s.data_dir / "docs.parquet"),
+    }
+
+
+def _prompt_sha256(*messages) -> str:
+    """Checksum of complete prompts (system and user templates), built from sample text."""
+    return hashlib.sha256(json.dumps(messages).encode()).hexdigest()[:16]
+
+
+def _load_rewrites(s, name: str) -> tuple[dict[str, dict] | None, dict | None]:
     """A `crag rewrite` run as (qid -> row, details to save with the results)."""
     if not name:
         return None, None
-    path = results_dir / f"{name}.jsonl"
+    path = s.results_dir / f"{name}.jsonl"
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     config = json.loads(path.with_suffix(".config.json").read_text(encoding="utf-8"))
+    if config.get("queries_sha256") != _input_hashes(s)["queries_sha256"]:
+        raise SystemExit(f"{name} was made from other questions; run `crag rewrite` again")
     return {r["qid"]: r for r in rows}, {"run": name, "sha256": _sha256(path), **config}
 
 
@@ -252,7 +270,7 @@ def cmd_rewrite(args) -> None:
 
     from tqdm import tqdm
 
-    from .generate import REWRITE_SYSTEM, LLMClient, parse_rewrite, rewrite_messages
+    from .generate import LLMClient, parse_rewrite, rewrite_messages
     from .metrics import percentiles
     from .rag import open_run
 
@@ -267,17 +285,19 @@ def cmd_rewrite(args) -> None:
         "model_revision": args.model_revision,
         "backend": args.backend,
         "generator_hardware": args.generator_hardware,
-        "prompt_sha256": hashlib.sha256(REWRITE_SYSTEM.encode()).hexdigest()[:16],
+        "prompt_sha256": _prompt_sha256(rewrite_messages("Q")),
         "max_tokens": 64,
+        "queries_sha256": _input_hashes(s)["queries_sha256"],
     }
     done = open_run(rows_path, config)
     with (
         LLMClient(args.base_url, args.model) as llm,
         open(rows_path, "a", encoding="utf-8", newline="\n") as f,
     ):
-        for row in tqdm(queries.itertuples(index=False), total=len(queries), desc=args.name):
-            if row.qid in done:
-                continue
+        todo = [row for row in queries.itertuples(index=False) if row.qid not in done]
+        for row in todo[:1]:  # warm-up, not saved: the first call after a start is slower
+            llm.chat(rewrite_messages(row.question), max_tokens=config["max_tokens"])
+        for row in tqdm(todo, desc=args.name):
             c = llm.chat(rewrite_messages(row.question), max_tokens=config["max_tokens"])
             query = parse_rewrite(c.text, fallback="")
             out = {
@@ -310,8 +330,9 @@ def cmd_rewrite(args) -> None:
 
 
 def _live_answers(args, s, llm):
-    """(function that answers a row with live retrieval, its part of the run settings)."""
+    """Live retrieval: (function that answers a row, its run settings, more details to save)."""
     from .encoders import FastEmbedBM25Encoder, SentenceTransformerEncoder
+    from .generate import rewrite_messages
     from .hardware import hardware_info, machine
     from .index import make_client
     from .rag import RAGPipeline
@@ -333,9 +354,10 @@ def _live_answers(args, s, llm):
         retriever, llm, retriever.parents, args.system, args.top_k, args.rewrite, args.max_tokens
     )
     reranker = retriever.reranker
+    hardware = hardware_info()
     settings = {
         "retrieval": "live",
-        "retrieval_machine": machine(hardware_info()),
+        "retrieval_machine": machine(hardware),
         "device": retriever.dense.device,
         "dense_dtype": retriever.dense.dtype,
         "reranker_dtype": reranker.dtype if reranker else None,
@@ -344,7 +366,9 @@ def _live_answers(args, s, llm):
         "dense_model": s.dense_model,
         "bm25_avg_len": index_meta.get("bm25_avg_len"),
     }
-    return lambda row: pipe.run(row.question), settings
+    if args.rewrite:
+        settings["rewrite_prompt_sha256"] = _prompt_sha256(rewrite_messages("Q"))
+    return lambda row: pipe.run(row.question), settings, {"retrieval_hardware": hardware}
 
 
 def _saved_answers(args, s, llm):
@@ -353,15 +377,23 @@ def _saved_answers(args, s, llm):
     from .rag import answer_saved
 
     run_path = s.results_dir / "runs" / f"{args.retrieval_run}_{args.system}.jsonl"
+    result = json.loads((s.results_dir / f"{args.retrieval_run}.json").read_text("utf-8"))
+    meta = result["meta"]
+    if args.system not in [x["system"] for x in result["summaries"]]:
+        raise SystemExit(f"{args.retrieval_run}.json has no system {args.system}")
+    sha256 = _sha256(run_path)
+    if meta.get("runs_sha256", {}).get(args.system) != sha256:
+        raise SystemExit(f"{run_path.name} doesn't belong to {args.retrieval_run}.json")
+    if any(meta.get(k) != v for k, v in _input_hashes(s).items()):
+        raise SystemExit(f"{args.retrieval_run} was made from other questions or abstracts")
     top10 = {
         r["qid"]: r["top10"]
         for r in map(json.loads, run_path.read_text(encoding="utf-8").splitlines())
     }
-    meta = json.loads((s.results_dir / f"{args.retrieval_run}.json").read_text("utf-8"))["meta"]
     parents = _load_parents()
     settings = {
         "retrieval": f"saved: {run_path.name}",
-        "retrieval_sha256": _sha256(run_path),
+        "retrieval_sha256": sha256,
         "retrieval_hardware": describe(meta),
         "reranker": meta.get("reranker") if "+rerank" in args.system else None,
         "rewrites": meta.get("rewrites") if args.system.endswith("@rewrite") else None,
@@ -370,9 +402,11 @@ def _saved_answers(args, s, llm):
     }
 
     def run(row):
+        if row.qid not in top10:
+            raise SystemExit(f"{run_path.name} has no question {row.qid}")
         return answer_saved(llm, row.question, top10[row.qid], parents, args.top_k, args.max_tokens)
 
-    return run, settings
+    return run, settings, {}
 
 
 def cmd_generate(args) -> None:
@@ -382,11 +416,15 @@ def cmd_generate(args) -> None:
 
     from tqdm import tqdm
 
-    from .generate import ANSWER_SYSTEM, LLMClient
+    from .generate import LLMClient, answer_messages
     from .rag import open_run, summarise
 
     if args.retrieval_run and args.rewrite:
         raise SystemExit("--rewrite needs live retrieval; use a saved @rewrite system instead")
+    if args.system.endswith("@rewrite") and not args.retrieval_run:
+        raise SystemExit("an @rewrite system needs --retrieval-run; live, use --rewrite")
+    if not 1 <= args.top_k <= 10:
+        raise SystemExit("--top-k must be between 1 and 10")
     s = get_settings()
     queries = pd.read_parquet(s.data_dir / "queries.parquet")
     if args.limit_queries:
@@ -394,7 +432,7 @@ def cmd_generate(args) -> None:
     rows_path = s.results_dir / f"{args.name}.jsonl"
     with LLMClient(args.base_url, args.model) as llm:
         answers = _saved_answers if args.retrieval_run else _live_answers
-        answer_row, retrieval_settings = answers(args, s, llm)
+        answer_row, retrieval_settings, details = answers(args, s, llm)
         # Part of the resume check, so a run never mixes rows (or latencies) from two set-ups.
         run_config = {
             "model": args.model,
@@ -404,14 +442,16 @@ def cmd_generate(args) -> None:
             "system": args.system,
             "top_k": args.top_k,
             "max_tokens": args.max_tokens,
-            "prompt_sha256": hashlib.sha256(ANSWER_SYSTEM.encode()).hexdigest()[:16],
+            "prompt_sha256": _prompt_sha256(answer_messages("Q", [("1", "A"), ("2", "B")])),
+            **_input_hashes(s),
             **retrieval_settings,
         }
         done = open_run(rows_path, run_config)
         with open(rows_path, "a", encoding="utf-8", newline="\n") as f:
-            for row in tqdm(queries.itertuples(index=False), total=len(queries), desc=args.name):
-                if row.qid in done:
-                    continue
+            todo = [row for row in queries.itertuples(index=False) if row.qid not in done]
+            for row in todo[:1]:  # warm-up, not saved: the first call after a start is slower
+                answer_row(row)
+            for row in tqdm(todo, desc=args.name):
                 out = {
                     "qid": row.qid,
                     "gold_pmid": row.gold_pmid,
@@ -423,7 +463,11 @@ def cmd_generate(args) -> None:
                 done[row.qid] = out
     rows = [done[q] for q in queries["qid"] if q in done]
     summary = summarise(rows)
-    meta = {**run_config, "finished_utc": datetime.now(UTC).isoformat(timespec="seconds")}
+    meta = {
+        **run_config,
+        **details,
+        "finished_utc": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
     (s.results_dir / f"{args.name}.json").write_text(
         json.dumps({"meta": meta, "summary": summary}, indent=2) + "\n",
         encoding="utf-8",

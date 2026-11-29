@@ -3,6 +3,7 @@ setting, batch size 1), score at abstract (PMID) level, and record per-stage lat
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import time
@@ -142,20 +143,22 @@ def format_table(summaries: list[dict]) -> str:
 def write_results(
     out_dir: Path, name: str, summaries: list[dict], per_query: dict[str, list[dict]], meta: dict
 ) -> Path:
-    out_dir.mkdir(parents=True, exist_ok=True)
+    runs = out_dir / "runs"
+    runs.mkdir(parents=True, exist_ok=True)
+    checksums = {}
+    for system, rows in per_query.items():
+        data = "".join(json.dumps(r) + "\n" for r in rows).encode()
+        (runs / f"{name}_{system}.jsonl").write_bytes(data)
+        checksums[system] = hashlib.sha256(data).hexdigest()[:16]
     meta = {
         **meta,
+        "runs_sha256": checksums,  # so a later stage knows the rows belong to this file
         "hardware": hardware_info(),
         "finished_utc": datetime.now(UTC).isoformat(timespec="seconds"),
     }
     (out_dir / f"{name}.json").write_text(
         json.dumps({"meta": meta, "summaries": summaries}, indent=2) + "\n", encoding="utf-8"
     )
-    runs = out_dir / "runs"
-    runs.mkdir(exist_ok=True)
-    for system, rows in per_query.items():
-        with open(runs / f"{name}_{system}.jsonl", "w", encoding="utf-8", newline="\n") as f:
-            f.writelines(json.dumps(r) + "\n" for r in rows)
     path = out_dir / f"{name}.md"
     path.write_text(render_markdown(name, summaries, meta), encoding="utf-8", newline="\n")
     return path
@@ -165,6 +168,7 @@ def render_markdown(name: str, summaries: list[dict], meta: dict) -> str:
     """Markdown report for one results file; `python -m clinical_rag.evaluate <json>` re-renders
     it from the JSON."""
     rerank = bool(meta.get("reranker"))
+    rewrites = meta.get("rewrites")
     return (
         f"# {name}\n\n"
         f"Corpus: {meta.get('n_docs')} abstracts, {meta.get('n_chunks')} chunks. "
@@ -189,6 +193,14 @@ def render_markdown(name: str, summaries: list[dict], meta: dict) -> str:
         "Recall@k = Hit@k. Latency: one query at a time; *search* is the Qdrant call"
         + ("; *rerank* is the batched cross-encoder pass" if rerank else "")
         + "; *end-to-end* adds query encoding.\n\n"
+        + (
+            f"Systems ending in `{REWRITE}` search with a query rewritten by "
+            f"`{rewrites['model']}` ({rewrites['backend']}; {rewrites['generator_hardware']}). "
+            "The rewriting ran earlier, on its own. Its saved time is added to their end-to-end "
+            "time, so that total wasn't measured in one go.\n\n"
+            if rewrites
+            else ""
+        )
         + format_table(summaries)
         + f"\nGenerated {meta['finished_utc']} by `crag eval-retrieval`.\n"
     )

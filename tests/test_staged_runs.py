@@ -9,12 +9,16 @@ import pytest
 from test_retrieval import DOCS, QUERIES, retriever  # noqa: F401  (shared fixtures)
 
 from clinical_rag import generate
-from clinical_rag.cli import main
-from clinical_rag.evaluate import evaluate_systems
+from clinical_rag.cli import _input_hashes, _load_rewrites, main
+from clinical_rag.config import Settings
+from clinical_rag.evaluate import evaluate_systems, write_results
 from clinical_rag.generate import LLMClient
 from clinical_rag.rag import answer_saved
 
 QIDS = QUERIES["qid"].tolist()
+SCORES = dict.fromkeys(
+    ("recall@1", "recall@5", "recall@10", "recall@20", "mrr@10", "ndcg@10"), 1.0
+) | {"latency_ms": {"total": {"p50": 1.0, "p95": 2.0}}}
 SERVER = ["--base-url", "http://test/v1", "--model", "m", "--model-revision", "r1"]
 SERVER += ["--backend", "fake", "--generator-hardware", "none"]
 
@@ -48,7 +52,13 @@ def test_rewritten_query_is_searched_and_its_time_is_added(retriever, monkeypatc
     )
     assert [r["qid"] for r in plain] == QIDS
     assert {q for _, q in searched} == set(QUERIES["question"]) | {f"rewritten {q}" for q in QIDS}
-    assert {s for s, _ in searched} == {"bm25"}  # the retriever never sees the suffix
+    # in turn, starting with the other system each time; the retriever never sees the suffix
+    question = dict(zip(QIDS, QUERIES["question"], strict=True))
+    expected = []
+    for i, qid in enumerate(QIDS):
+        pair = [("bm25", question[qid]), ("bm25", f"rewritten {qid}")]
+        expected += pair if i % 2 == 0 else pair[::-1]
+    assert searched == expected
     latency = summary["latency_ms"]
     assert latency["rewrite"] == {"p50": 1000.0, "p95": 1000.0}
     assert 1000.0 < latency["total"]["p50"] < 1000.0 + max(totals) + 1
@@ -88,13 +98,14 @@ def project(tmp_path, monkeypatch):
     queries.to_parquet(data / "queries.parquet")
     pmids = [d.pmid for d in DOCS]
     pd.DataFrame({"pmid": pmids, "text": [d.text for d in DOCS]}).to_parquet(data / "docs.parquet")
-    meta = {"hardware": {"platform": "TestOS"}, "device": "mps", "dense_dtype": "fp32"}
-    meta["rewrites"] = {"run": "rw"}
-    (results / "ret.json").write_text(json.dumps({"meta": meta, "summaries": []}))
-    for system in ("bm25", "bm25@rewrite"):
-        (results / "runs" / f"ret_{system}.jsonl").write_text(
-            "".join(json.dumps({"qid": q, "top10": pmids}) + "\n" for q in QIDS)
-        )
+    meta = {"device": "mps", "dense_dtype": "fp32"}
+    meta["rewrites"] = {"run": "rw", "model": "m", "backend": "b", "generator_hardware": "g"}
+    meta |= _input_hashes(Settings(data_dir=data))
+    systems = ("bm25", "bm25+rerank@rewrite")
+    rows = [{"qid": q, "top10": pmids} for q in QIDS]
+    summaries = [{"system": x, "n_queries": len(QIDS), **SCORES} for x in systems]
+    monkeypatch.setattr("clinical_rag.evaluate.hardware_info", lambda: {"platform": "TestOS"})
+    write_results(results, "ret", summaries, dict.fromkeys(systems, rows), meta)
     monkeypatch.setenv("CRAG_DATA_DIR", str(data))
     monkeypatch.setenv("CRAG_RESULTS_DIR", str(results))
     monkeypatch.setenv("QDRANT_URL", "http://127.0.0.1:1")  # nothing listens here
@@ -114,13 +125,60 @@ def test_generate_from_a_saved_run(project, monkeypatch):
     assert out["meta"]["rewrites"] is None
     assert list(out["summary"]["latency_ms"]) == ["generate"]
     # a rewritten run says which rewrites it used
-    main([*args, "--system", "bm25@rewrite", "--name", "gen_rw"])
-    assert json.loads((project / "gen_rw.json").read_text())["meta"]["rewrites"] == {"run": "rw"}
-    # resuming after the retrieval run has changed is refused
-    with open(project / "runs" / "ret_bm25.jsonl", "a") as f:
-        f.write(json.dumps({"qid": "new", "top10": []}) + "\n")
-    with pytest.raises(SystemExit, match="retrieval_sha256"):
-        main([*args, "--system", "bm25", "--name", "gen"])
+    main([*args, "--system", "bm25+rerank@rewrite", "--name", "gen_rw"])
+    assert json.loads((project / "gen_rw.json").read_text())["meta"]["rewrites"]["run"] == "rw"
+    # the report says the rewrite time was measured separately
+    assert "rewritten by `m` (b; g)" in (project / "ret.md").read_text()
+
+
+def test_generate_refuses_mismatched_inputs(project, monkeypatch):
+    calls: list = []
+    monkeypatch.setattr(generate, "LLMClient", lambda *a: fake_llm(lambda body: "yes", calls))
+    args = ["generate", *SERVER, "--retrieval-run", "ret", "--name", "gen"]
+    with pytest.raises(SystemExit, match="no system dense"):
+        main([*args, "--system", "dense"])
+    with pytest.raises(SystemExit, match="top-k"):
+        main([*args, "--system", "bm25", "--top-k", "11"])
+    with pytest.raises(SystemExit, match="@rewrite system needs"):
+        main(["generate", *SERVER, "--system", "bm25@rewrite", "--name", "gen"])
+    with pytest.raises(SystemExit, match="another kind of run"):  # "ret" is a retrieval run
+        main([*args[:-1], "ret", "--system", "bm25"])
+    run = project / "runs" / "ret_bm25.jsonl"
+    rows = run.read_bytes()
+    run.write_bytes(rows.replace(b'"qid"', b'"qid" ', 1))
+    with pytest.raises(SystemExit, match="doesn't belong"):
+        main([*args, "--system", "bm25"])
+    run.write_bytes(rows)
+    data = project.parent / "data" / "docs.parquet"
+    pd.read_parquet(data).assign(text="changed").to_parquet(data)
+    with pytest.raises(SystemExit, match="other questions or abstracts"):
+        main([*args, "--system", "bm25"])
+    assert calls == [] and not (project / "gen.config.json").exists()  # nothing was started
+
+
+def test_generate_sends_one_unsaved_warm_up_per_start(project, monkeypatch):
+    calls: list = []
+    monkeypatch.setattr(generate, "LLMClient", lambda *a: fake_llm(lambda body: "yes", calls))
+    args = ["generate", *SERVER, "--retrieval-run", "ret", "--system", "bm25", "--name", "gen"]
+    main([*args, "--limit-queries", "2"])
+    assert len(calls) == 1 + 2
+    main(args)  # resumes with the other questions
+    assert len(calls) == (1 + 2) + (1 + len(QIDS) - 2)
+    main(args)  # nothing left to do
+    assert len(calls) == (1 + 2) + (1 + len(QIDS) - 2)
+    assert json.loads((project / "gen.json").read_text())["summary"]["n"] == len(QIDS)
+
+
+def test_rewrites_of_other_questions_are_refused(project):
+    s = Settings(data_dir=project.parent / "data", results_dir=project)
+    (project / "rw.jsonl").write_text('{"qid": "1", "query": "x", "ms": 1.0}\n')
+    config = project / "rw.config.json"
+    config.write_text(json.dumps({"queries_sha256": _input_hashes(s)["queries_sha256"]}))
+    rows, details = _load_rewrites(s, "rw")
+    assert rows["1"]["query"] == "x" and details["run"] == "rw"
+    config.write_text(json.dumps({"queries_sha256": "other"}))
+    with pytest.raises(SystemExit, match="other questions"):
+        _load_rewrites(s, "rw")
 
 
 def test_live_rewriting_cannot_be_combined_with_a_saved_run(project):

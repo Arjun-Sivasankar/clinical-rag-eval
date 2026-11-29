@@ -144,6 +144,8 @@ def open_run(rows_path: Path, config: dict) -> dict[str, dict]:
     off mid-write) is dropped and the file rewritten, so the next append starts on a clean line.
     """
     cfg_path = rows_path.with_suffix(".config.json")
+    if not cfg_path.exists() and rows_path.with_suffix(".json").exists():
+        raise SystemExit(f"{rows_path.stem} is the name of another kind of run; use a new --name")
     if cfg_path.exists():
         old = json.loads(cfg_path.read_text(encoding="utf-8"))
         if old != config:
