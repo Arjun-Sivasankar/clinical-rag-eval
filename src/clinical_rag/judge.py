@@ -15,26 +15,33 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from .generate import LABELS, LLMClient, parse_label
-
-JUDGE_SYSTEM = (
-    "You grade answers to biomedical research questions. Read the question and the text, and "
-    "decide what the text concludes about the question: yes, no, or maybe (the evidence is "
-    "mixed, conditional or insufficient). Judge only what the text says, not what you believe. "
-    "Reply with exactly one line: Answer: yes | no | maybe"
-)
+from .generate import LABELS, LLMClient, parse_label, token_usage
+from .prompts import JUDGE, Prompt
+from .tracing import NullTracer, Tracer
 
 
-def judge_messages(question: str, text: str) -> list[dict]:
-    user = f"Question: {question}\n\nText: {text}\n/no_think"
-    return [{"role": "system", "content": JUDGE_SYSTEM}, {"role": "user", "content": user}]
+def judge_messages(question: str, text: str, prompt: Prompt = JUDGE) -> list[dict]:
+    return prompt.render(question=question, text=text)
 
 
-def judge(llm: LLMClient, question: str, text: str) -> tuple[str | None, str, float]:
+def judge(
+    llm: LLMClient,
+    question: str,
+    text: str,
+    prompt: Prompt = JUDGE,
+    tracer: Tracer | None = None,
+) -> tuple[str | None, str, float]:
     """(label or None, raw reply, latency in ms)."""
-    # 32 tokens: room for an empty <think></think> block before the one-line answer
-    c = llm.chat(judge_messages(question, text), max_tokens=32)
-    return parse_label(c.text), c.text, c.latency_ms
+    messages = judge_messages(question, text, prompt)
+    tracer = tracer or NullTracer()
+    with tracer.span(
+        "judge", "generation", input=messages, model=llm.model, prompt=prompt.source
+    ) as span:
+        # 32 tokens: room for an empty <think></think> block before the one-line answer
+        c = llm.chat(messages, max_tokens=32)
+        label = parse_label(c.text)
+        span.update(output=c.text, usage_details=token_usage(c), metadata={"label": label})
+    return label, c.text, c.latency_ms
 
 
 def confusion(gold: Sequence[str], pred: Sequence[str | None]) -> dict[str, dict[str, int]]:

@@ -15,21 +15,9 @@ from dataclasses import dataclass, field
 
 import httpx
 
+from .prompts import ANSWER, REWRITE, Prompt
+
 LABELS = ("yes", "no", "maybe")
-
-ANSWER_SYSTEM = (
-    "You answer biomedical research questions using only the abstracts provided. "
-    "Reply in exactly this format:\n"
-    "Answer: yes | no | maybe\n"
-    "Explanation: one to three sentences, citing the supporting abstracts as [PMID].\n"
-    "Say maybe when the abstracts are inconclusive or do not answer the question."
-)
-
-REWRITE_SYSTEM = (
-    "Rewrite the user's biomedical question as a short keyword search query for PubMed: key "
-    "medical terms, synonyms and abbreviations, no question words, at most 20 words. Reply with "
-    "the query only."
-)
 
 _THINK = re.compile(r"<think>.*?</think>", re.S | re.I)
 # "Answer: yes", "**Answer**: no", "Answer - maybe", "The answer is no"; not the echoed template
@@ -63,6 +51,12 @@ class Completion:
     latency_ms: float
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+
+
+def token_usage(c: Completion) -> dict[str, int]:
+    """Token counts for a trace, without the ones the server didn't report."""
+    counts = {"input": c.prompt_tokens, "output": c.completion_tokens}
+    return {k: v for k, v in counts.items() if v is not None}
 
 
 @dataclass
@@ -144,18 +138,16 @@ def strip_think(text: str) -> str:
     return text.strip()
 
 
-def answer_messages(question: str, contexts: Sequence[tuple[str, str]]) -> list[dict]:
+def answer_messages(
+    question: str, contexts: Sequence[tuple[str, str]], prompt: Prompt = ANSWER
+) -> list[dict]:
     """Chat messages for a yes/no/maybe answer from (pmid, abstract text) contexts."""
     blocks = "\n\n".join(f"[{pmid}]\n{text}" for pmid, text in contexts)
-    user = f"Abstracts:\n\n{blocks}\n\nQuestion: {question}\n/no_think"
-    return [{"role": "system", "content": ANSWER_SYSTEM}, {"role": "user", "content": user}]
+    return prompt.render(abstracts=blocks, question=question)
 
 
-def rewrite_messages(question: str) -> list[dict]:
-    return [
-        {"role": "system", "content": REWRITE_SYSTEM},
-        {"role": "user", "content": f"{question}\n/no_think"},
-    ]
+def rewrite_messages(question: str, prompt: Prompt = REWRITE) -> list[dict]:
+    return prompt.render(question=question)
 
 
 def parse_label(text: str) -> str | None:

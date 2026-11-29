@@ -251,12 +251,40 @@ The server's exact command and the result of every request are in
 is in `results/m3_server_mlx_qwen3-1.7b-bf16_before_stop_fix.json`. To measure your own server, see
 `python -m clinical_rag.cli bench-server --help`.
 
+### Tracing and versioned prompts (optional)
+
+The API (`uvicorn clinical_rag.api:app`) can send traces to a [Langfuse](https://langfuse.com)
+server on the same machine. Each `/answer` request becomes one trace, with a span for each stage:
+rewriting, search, reranking and generation. The judge code also has a span. Tracing is off unless
+it's set up. Evaluation runs (`crag ...`) aren't traced, and they always use the prompts in
+`src/clinical_rag/prompts.py`.
+
+```bash
+uv pip install -e ".[tracing]"
+make langfuse                      # random secrets in .env.langfuse, then http://127.0.0.1:3000
+set -a; . ./.env.langfuse; set +a
+python -m clinical_rag.cli push-prompts            # prints CRAG_PROMPT_VERSIONS=...
+export CRAG_PROMPT_VERSIONS=crag-answer=1,crag-rewrite=1    # optional: use these exact versions
+uvicorn clinical_rag.api:app --host 127.0.0.1 --port 8088
+make langfuse-down
+```
+
+- **Only this machine:** traces hold questions and abstracts, so any other host is refused. The
+  Langfuse SDK sends to Langfuse's cloud if no address is set, so the address is required.
+- **No default secrets:** `make langfuse-env` writes random ones, and Compose won't start without
+  them. Only the web page has a port, on localhost, and Langfuse's usage telemetry is off.
+- **Pinned prompts:** a pinned version that can't be fetched is an error. The local prompt is
+  never used in its place.
+- To open the web page, create a local user on it. Not checked yet: this Compose file hasn't been
+  started. The tests check the spans with the real SDK, without a server.
+
 ## Layout
 
 ```
 src/clinical_rag/   data.py chunking.py encoders.py index.py retrieve.py rerank.py
                     metrics.py evaluate.py significance.py report.py cli.py
                     hardware.py generate.py server_bench.py rag.py ragas_eval.py judge.py
+                    final.py prompts.py tracing.py langfuse_env.py
                     api.py site.py
 results/            metrics JSON + Markdown per run, significance tests, summary.md,
                     runs/*.jsonl (gold rank and top 10 per query)

@@ -4,7 +4,7 @@ ifeq ($(OS),)
 PY = .venv/bin/python
 endif
 
-.PHONY: setup fetch-mlx serve-mlx qdrant prepare index eval-retrieval eval-rerank report site eval test lint
+.PHONY: setup fetch-mlx serve-mlx langfuse-env langfuse langfuse-down qdrant prepare index eval-retrieval eval-rerank report site eval test lint
 
 setup:            ## venv with CUDA 12.8 PyTorch (RTX 50xx) + project
 	uv venv --python 3.12 .venv
@@ -30,6 +30,16 @@ serve-mlx: fetch-mlx  ## model server on 127.0.0.1:8081 (OpenAI-compatible API u
 
 qdrant:           ## start Qdrant in Docker
 	docker compose up -d qdrant
+
+LANGFUSE = docker compose --env-file .env.langfuse -f docker-compose.langfuse.yml
+langfuse-env:     ## write random secrets to .env.langfuse (keeps an existing file)
+	$(PY) src/clinical_rag/langfuse_env.py .env.langfuse
+
+langfuse: langfuse-env  ## start the local Langfuse on http://127.0.0.1:3000
+	$(LANGFUSE) up -d
+
+langfuse-down:    ## stop Langfuse and remove its containers; the data stays in its volumes
+	$(LANGFUSE) down
 
 prepare:          ## download PubMedQA and chunk the corpus into data/
 	$(PY) -m clinical_rag.cli prepare

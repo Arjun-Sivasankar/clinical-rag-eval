@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -24,19 +24,37 @@ from .generate import (
     parse_label,
     parse_rewrite,
     rewrite_messages,
+    token_usage,
 )
 from .metrics import mrr_at_k, ndcg_at_k, percentiles, recall_at_k
+from .prompts import ANSWER, LOCAL, Prompt
 from .retrieve import Retriever
+from .tracing import NullTracer, Tracer
 
 
 def answer(
-    llm: LLMClient, question: str, contexts: Sequence[tuple[str, str]], max_tokens: int
+    llm: LLMClient,
+    question: str,
+    contexts: Sequence[tuple[str, str]],
+    max_tokens: int,
+    prompt: Prompt = ANSWER,
+    tracer: Tracer | None = None,
 ) -> tuple[dict, float]:
     """Generate an answer from (pmid, abstract) contexts: (parsed answer, latency in ms)."""
-    c = llm.chat(answer_messages(question, contexts), max_tokens=max_tokens)
+    messages = answer_messages(question, contexts, prompt)
+    with (tracer or NullTracer()).span(
+        "generate", "generation", input=messages, model=llm.model, prompt=prompt.source
+    ) as span:
+        c = llm.chat(messages, max_tokens=max_tokens)
+        label = parse_label(c.text)
+        span.update(
+            output=c.text,
+            usage_details=token_usage(c),
+            metadata={"label": label, "prompt": prompt.name, "prompt_version": prompt.version},
+        )
     return {
         "raw": c.text,
-        "label": parse_label(c.text),
+        "label": label,
         "explanation": parse_explanation(c.text),
         "cited": cited_pmids(c.text),
         "completion_tokens": c.completion_tokens,
@@ -74,22 +92,51 @@ class RAGPipeline:
     top_k: int = 3
     rewrite: bool = False
     max_tokens: int = 256
+    tracer: Tracer = field(default_factory=NullTracer)
+    prompts: Mapping[str, Prompt] = field(default_factory=lambda: LOCAL)
 
     def run(self, question: str) -> dict:
+        """Answer one question. With tracing on, this is one trace with a span per stage."""
+        settings = {"system": self.system, "top_k": self.top_k, "rewrite": self.rewrite}
+        with self.tracer.span("rag", "chain", input=question, metadata=settings) as span:
+            out = self._run(question)
+            span.update(output={"label": out["label"], "explanation": out["explanation"]})
+        return out
+
+    def _run(self, question: str) -> dict:
         t_all = time.perf_counter()
         timings: dict[str, float] = {}
         query, rewrite_leaked = question, False
         if self.rewrite:
-            c = self.llm.chat(rewrite_messages(question), max_tokens=64)
-            rewrite_leaked = has_special_token(c.text)
-            query = parse_rewrite(c.text, fallback=question)
+            prompt = self.prompts["crag-rewrite"]
+            messages = rewrite_messages(question, prompt)
+            with self.tracer.span(
+                "rewrite", "generation", input=messages, model=self.llm.model, prompt=prompt.source
+            ) as span:
+                c = self.llm.chat(messages, max_tokens=64)
+                rewrite_leaked = has_special_token(c.text)
+                query = parse_rewrite(c.text, fallback=question)
+                span.update(
+                    output=query,
+                    usage_details=token_usage(c),
+                    metadata={"prompt": prompt.name, "prompt_version": prompt.version},
+                )
             timings["rewrite"] = c.latency_ms
-        res = self.retriever.search(self.system, query, limit=100)
+        with self.tracer.span("retrieve", "retriever", input=query) as span:
+            res = self.retriever.search(self.system, query, limit=100, tracer=self.tracer)
+            span.update(output=res.ranked_pmids()[:10], metadata={"timings_ms": res.timings_ms})
         for stage, ms in res.timings_ms.items():
             timings[f"retrieve_{stage}"] = ms
         ranked = res.ranked_pmids()
         contexts = [(pmid, self.parents[pmid]) for pmid in ranked[: self.top_k]]
-        out, timings["generate"] = answer(self.llm, question, contexts, self.max_tokens)
+        out, timings["generate"] = answer(
+            self.llm,
+            question,
+            contexts,
+            self.max_tokens,
+            self.prompts["crag-answer"],
+            self.tracer,
+        )
         timings["total"] = (time.perf_counter() - t_all) * 1000.0
         return {
             "query": query,

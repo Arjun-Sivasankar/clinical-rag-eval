@@ -692,6 +692,18 @@ def cmd_bench_server(args) -> None:
     log.info("%s: %s %s", args.name, result["summary"], result.get("server_memory", ""))
 
 
+def cmd_push_prompts(args) -> None:
+    """Save the local prompts in the local Langfuse as new versions, and print the versions."""
+    from .prompts import push_local_prompts
+    from .tracing import make_client
+
+    client = make_client()
+    if client is None:
+        raise SystemExit("set LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY and LANGFUSE_BASE_URL")
+    versions = push_local_prompts(client)
+    print("CRAG_PROMPT_VERSIONS=" + ",".join(f"{k}={v}" for k, v in versions.items()))
+
+
 def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
@@ -802,6 +814,9 @@ def main(argv: list[str] | None = None) -> None:
     pb.add_argument("--max-tokens", type=int, default=256)
     pb.add_argument("--name", required=True, help="results/<name>.json")
     pb.set_defaults(fn=cmd_bench_server)
+
+    pp = sub.add_parser("push-prompts", help="save the local prompts in a local Langfuse")
+    pp.set_defaults(fn=cmd_push_prompts)
 
     args = p.parse_args(argv)
     args.fn(args)

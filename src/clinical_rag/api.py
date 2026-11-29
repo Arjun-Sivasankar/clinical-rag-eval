@@ -3,7 +3,8 @@
 `create_app(...)` takes ready-made components, so tests run it with fakes. `uvicorn
 clinical_rag.api:app` builds the real ones from settings on first use:
 - Qdrant at `QDRANT_URL`, encoders and reranker from `CRAG_*` settings
-- the generator at `CRAG_LLM_BASE_URL` / `CRAG_LLM_MODEL`; without them `/answer` returns 503.
+- the generator at `CRAG_LLM_BASE_URL` / `CRAG_LLM_MODEL`; without them `/answer` returns 503
+- optional tracing and pinned prompts from a local Langfuse (see `tracing.py` and `prompts.py`)
 """
 
 from __future__ import annotations
@@ -20,8 +21,10 @@ from pydantic import BaseModel, Field
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
 from .generate import LLMClient, LLMError
+from .prompts import LOCAL, Prompt, load_prompts
 from .rag import RAGPipeline
 from .retrieve import Retriever
+from .tracing import NullTracer, Tracer, make_client, make_tracer
 
 DEFAULT_SYSTEM = "hybrid_dbsf+rerank_parent"
 # Backend failures that are not the caller's fault: network/server errors from Qdrant or the
@@ -67,8 +70,11 @@ def create_app(
     retriever_factory: Callable[[], Retriever],
     parents_factory: Callable[[], Mapping[str, str]],
     llm_factory: Callable[[], LLMClient | None] = lambda: None,
+    tracer: Tracer | None = None,
+    prompts: Mapping[str, Prompt] = LOCAL,
 ) -> FastAPI:
     """Build the app. Components are created once, on the first request that needs them.
+    With a `tracer`, each `/answer` request becomes one trace.
 
     Errors: bad input or an unknown system -> 422; generator failure -> 502; retrieval backend
     (Qdrant, model files, index data) unavailable -> 503.
@@ -127,6 +133,8 @@ def create_app(
             system=req.system,
             top_k=req.top_k,
             rewrite=req.rewrite,
+            tracer=tracer or NullTracer(),
+            prompts=prompts,
         )
         try:
             out = pipe.run(req.question)
@@ -188,4 +196,12 @@ def _real_llm() -> LLMClient | None:
     return LLMClient(base_url, os.environ.get("CRAG_LLM_MODEL", "Qwen/Qwen3-1.7B"))
 
 
-app = create_app(_real_retriever, _real_parents, _real_llm)
+# Wrong tracing or prompt settings stop the API when it starts, not on the first request.
+_langfuse = make_client()
+app = create_app(
+    _real_retriever,
+    _real_parents,
+    _real_llm,
+    tracer=make_tracer(_langfuse),
+    prompts=load_prompts(_langfuse),
+)
