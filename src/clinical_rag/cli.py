@@ -428,6 +428,64 @@ def cmd_ragas(args) -> None:
     log.info("%s: %s", args.name, summarise_scores(scores))
 
 
+def cmd_bench_server(args) -> None:
+    """Measure a model server on RAG prompts: time to first token, tokens/s and peak memory."""
+    from datetime import UTC, datetime
+
+    import httpx
+
+    from .generate import answer_messages
+    from .hardware import hardware_info
+    from .server_bench import memory_mb, stream_chat, summarise
+
+    s = get_settings()
+    out_path = s.results_dir / f"{args.name}.json"
+    if out_path.exists():
+        raise SystemExit(f"{out_path} exists; use a new --name")
+    if args.server_pid:
+        memory_mb(args.server_pid)  # fail now, not after the run
+    parents = _load_parents()
+    queries = pd.read_parquet(s.data_dir / "queries.parquet")
+    need = args.warmup + args.requests
+    if need > len(queries):
+        raise SystemExit(f"--warmup + --requests = {need}, but there are {len(queries)} questions")
+    # No retrieval here: each prompt gets its own gold abstract and those of the next questions,
+    # so it holds top_k real abstracts.
+    pmids = queries["gold_pmid"].tolist()
+    prompts = []
+    for i, question in enumerate(queries["question"].head(need)):
+        picked = [pmids[(i + j) % len(pmids)] for j in range(args.top_k)]
+        prompts.append(answer_messages(question, [(p, parents[p]) for p in picked]))
+    with httpx.Client(base_url=args.base_url.rstrip("/"), timeout=300.0) as http:
+        for messages in prompts[: args.warmup]:
+            stream_chat(http, args.model, messages, args.max_tokens)
+        rows = [
+            stream_chat(http, args.model, messages, args.max_tokens)
+            for messages in prompts[args.warmup :]
+        ]
+    meta = {
+        "model": args.model,
+        "model_revision": args.model_revision,
+        "backend": args.backend,
+        "server_hardware": args.server_hardware,
+        "server_command": args.server_command,
+        "client_hardware": hardware_info(),
+        "top_k": args.top_k,
+        "max_tokens": args.max_tokens,
+        "temperature": 0.0,
+        "thinking": False,
+        "warmup_requests": args.warmup,
+        "concurrency": 1,
+        "finished_utc": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+    result = {"meta": meta, "summary": summarise(rows), "requests": rows}
+    if args.server_pid:
+        result["server_memory"] = memory_mb(args.server_pid)
+    with open(out_path, "x", encoding="utf-8", newline="\n") as f:  # never overwrites
+        f.write(json.dumps(result, indent=2) + "\n")
+    log.info("%s: %s %s", args.name, result["summary"], result.get("server_memory", ""))
+
+
 def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
@@ -497,6 +555,26 @@ def main(argv: list[str] | None = None) -> None:
     pr.add_argument("--limit", type=int, default=0)
     pr.add_argument("--name", required=True)
     pr.set_defaults(fn=cmd_ragas)
+
+    pb = sub.add_parser("bench-server", help="speed and memory of a model server on RAG prompts")
+    pb.add_argument("--base-url", required=True, help="OpenAI-compatible API, e.g. .../v1")
+    pb.add_argument("--model", required=True)
+    pb.add_argument("--model-revision", required=True, help="model commit the server loaded")
+    pb.add_argument("--backend", required=True, help="e.g. 'mlx-lm 0.32.2'")
+    pb.add_argument("--server-hardware", required=True, help="including the precision")
+    pb.add_argument("--server-command", required=True, help="exact command, saved with the result")
+    pb.add_argument(
+        "--server-pid",
+        type=int,
+        default=0,
+        help="macOS: also record the peak memory of this process (the one that owns the port)",
+    )
+    pb.add_argument("--requests", type=int, default=50)
+    pb.add_argument("--warmup", type=int, default=3, help="requests sent first and not measured")
+    pb.add_argument("--top-k", type=int, default=3, help="abstracts per prompt")
+    pb.add_argument("--max-tokens", type=int, default=256)
+    pb.add_argument("--name", required=True, help="results/<name>.json")
+    pb.set_defaults(fn=cmd_bench_server)
 
     args = p.parse_args(argv)
     args.fn(args)

@@ -41,6 +41,7 @@ addopts = "-q"
 markers = [
     "gpu: needs a CUDA GPU (skipped in CI)",
     "slow: downloads models or data (skipped in CI)",
+    "server: needs a running model server (skipped in CI)",
 ]
 
 [tool.ruff]
