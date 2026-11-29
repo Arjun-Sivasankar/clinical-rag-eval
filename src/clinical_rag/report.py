@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from . import final
 from .config import get_settings
 from .hardware import describe
 
@@ -140,11 +141,13 @@ def build(results_dir: Path) -> str:
 
 
 START, END = "<!-- results:start -->", "<!-- results:end -->"
+ANSWERS = ("<!-- answers:start -->", "<!-- answers:end -->")
 
 
-def splice(readme: str, table: str) -> str:
-    """Replace the block between the results markers in the README with `table`."""
-    a, b = readme.index(START) + len(START), readme.index(END)
+def splice(readme: str, table: str, markers: tuple[str, str] = (START, END)) -> str:
+    """Replace the block between two markers in the README with `table`."""
+    start, end = markers
+    a, b = readme.index(start) + len(start), readme.index(end)
     return readme[:a] + "\n" + table.rstrip("\n") + "\n" + readme[b:]
 
 
@@ -152,12 +155,16 @@ def main() -> None:
     from .config import REPO_ROOT
 
     s = get_settings()
-    text = build(s.results_dir)
-    (s.results_dir / "summary.md").write_text(text, encoding="utf-8", newline="\n")
+    text, answers = build(s.results_dir), final.build(s.results_dir)
+    summary = text + (f"\n{answers}" if answers else "")
+    (s.results_dir / "summary.md").write_text(summary, encoding="utf-8", newline="\n")
     readme = REPO_ROOT / "README.md"
     if readme.exists() and START in (content := readme.read_text(encoding="utf-8")):
-        readme.write_text(splice(content, text), encoding="utf-8", newline="\n")
-    print(text)
+        content = splice(content, text)
+        if ANSWERS[0] in content:
+            content = splice(content, answers, ANSWERS)
+        readme.write_text(content, encoding="utf-8", newline="\n")
+    print(summary)
 
 
 if __name__ == "__main__":
