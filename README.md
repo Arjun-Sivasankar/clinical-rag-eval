@@ -8,9 +8,9 @@ one machine: a laptop with an RTX 5060, or a Mac mini with an M4.
 **Results page:** https://arjun-sivasankar.github.io/clinical-rag-eval/ (charts and tables,
 rebuilt from `results/` on every change).
 
-**Status:** retrieval (M1), reranking (M2), the model server and the query-rewriting comparison
-are done. Answer generation, RAGAS, the validated LLM judge, Langfuse tracing and the API in
-Docker come next; see the [milestones](https://github.com/Arjun-Sivasankar/clinical-rag-eval/milestones).
+**Status:** retrieval (M1), reranking (M2), the model server, the query-rewriting comparison and
+the answers to all 1,000 questions are done. RAGAS, the validated LLM judge, Langfuse tracing and
+the API in Docker come next; see the [milestones](https://github.com/Arjun-Sivasankar/clinical-rag-eval/milestones).
 
 ## Results (retrieval, 1,000 PubMedQA questions, 62,249-abstract corpus)
 
@@ -120,8 +120,25 @@ p-value adjusted for the six comparisons of its family, in `results/m*_significa
 ## Answer quality (M3)
 
 <!-- answers:start -->
-No answer runs have finished yet.
+### Answers to all questions
+
+Pipeline: `hybrid_dbsf+rerank_parent` (ncbi/MedCPT-Cross-Encoder), top 3 abstracts. Generator: `mlx-community/Qwen3-1.7B-bf16` (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX bf16). Retrieval was run earlier (Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32).
+
+| Questions | Accuracy | Macro-F1 | Always "yes" | Gold abstract in the context | Cites the gold abstract | No label found | Generation p50 / p95 (s) |
+|---|---|---|---|---|---|---|---|
+| 1,000 | 0.400 | 0.350 | 0.552 | 0.969 | 0.591 | 34 | 6.6 / 9.5 |
 <!-- answers:end -->
+
+- **The answers are worse than always saying "yes".** Qwen3-1.7B's accuracy is 0.400, and
+  always saying "yes" scores 0.552. Finding the right abstract isn't the problem: it's among the
+  three abstracts in the prompt for 96.9% of the questions. The model says "maybe" for 470
+  questions, but only 110 have that expert label. 421 of those 470 have the label yes or no.
+- 34 answers have no usable label and count as wrong. 8 answers reached the 256-token limit, but
+  all of them still have a label.
+- The prompt and the settings weren't changed after seeing these scores. The model is small, and
+  there is no separate development set to tune them on.
+- Per-question answers and settings are in `results/m3_generate_rerank.*`. Only the generation
+  is timed there. Rewriting and reranking times are in `results/m3_retrieval_mac.json`.
 
 ## How it works
 

@@ -29,7 +29,9 @@ ROWS = [
         "m3_ragas_rewrite",
     ),
 ]
-RAGAS_N = 50  # planned questions per row: the first ones in dataset order
+# Planned questions per row: the first ones in dataset order. Chosen from a timing sample only,
+# before any scores: about 68 s per answer on a Mac mini M4, so 5 x 30 take about 2.8 hours.
+RAGAS_N = 30
 METRICS = ("faithfulness", "context_recall", "answer_correctness")
 # Settings that must be the same in every RAGAS run, so the rows can be compared.
 SHARED = (

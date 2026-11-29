@@ -113,12 +113,12 @@ def test_ablation_joins_each_row_with_its_own_runs(results):
     text = build(results)
     rows = [ln for ln in text.splitlines() if ln.startswith(("| BM25", "| Hybrid + reranking"))]
     assert rows == [
-        "| BM25 | 0.900 | 0.800 | 0.500 | 0.600 (47/50) | 0.700 | 100 |",
-        "| Hybrid + reranking + query rewriting | 0.940 | 0.840 | 0.900 | 0.600 (47/50) | 0.700 "
+        "| BM25 | 0.900 | 0.800 | 0.500 | 0.600 (27/30) | 0.700 | 100 |",
+        "| Hybrid + reranking + query rewriting | 0.940 | 0.840 | 0.900 | 0.600 (27/30) | 0.700 "
         "| 500 |",
     ]
     assert "1,000 questions (Apple M4 (16 GB), macOS; device mps, fp32)" in text
-    assert "first 50 questions" in text and "evaluator `evaluator!`" in text
+    assert "first 30 questions" in text and "evaluator `evaluator!`" in text
     assert "Answers come from `model!`" in text
 
 
@@ -151,9 +151,9 @@ def test_answers_from_another_generator_or_settings_are_refused(results, key):
         ("m3_answers_dense", {"retrieval_sha256": "old"}, "didn't use the dense rows"),
         ("m3_answers_dense", {"docs_sha256": "old"}, "differ in docs_sha256"),
         ("m3_ragas_dense", {"generations_sha256": "old"}, "another version"),
-        ("m3_ragas_dense", {"question_ids": QIDS[::-1]}, "first 50 questions"),
-        ("m3_ragas_dense", {"question_ids": [*QIDS[1:], "later"]}, "first 50 questions"),
-        ("m3_ragas_dense", {"question_ids": QIDS[:5]}, "first 50 questions"),  # a pilot run
+        ("m3_ragas_dense", {"question_ids": QIDS[::-1]}, "first 30 questions"),
+        ("m3_ragas_dense", {"question_ids": [*QIDS[1:], "later"]}, "first 30 questions"),
+        ("m3_ragas_dense", {"question_ids": QIDS[:5]}, "first 30 questions"),  # a pilot run
     ],
 )
 def test_rows_whose_runs_dont_belong_together_are_refused(results, name, changes, message):
@@ -163,7 +163,7 @@ def test_rows_whose_runs_dont_belong_together_are_refused(results, name, changes
 
 
 def test_rows_over_other_questions_are_refused(results):
-    """Both runs cover the first 50 questions of their own files, but the files differ."""
+    """Both runs cover the first 30 questions of their own files, but the files differ."""
     path = results / "m3_answers_dense.jsonl"
     qids = [*QIDS[:-1], "other"]
     path.write_text("".join(json.dumps({"qid": q}) + "\n" for q in qids))
@@ -174,7 +174,7 @@ def test_rows_over_other_questions_are_refused(results):
 
 
 def test_summary_with_another_total_is_refused(results):
-    _change(results, "m3_ragas_dense", part="summary", n=49)
+    _change(results, "m3_ragas_dense", part="summary", n=29)
     with pytest.raises(ValueError, match="cover different questions"):
         ablation(results)
 

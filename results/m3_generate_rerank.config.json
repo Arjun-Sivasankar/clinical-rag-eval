@@ -1,0 +1,22 @@
+{
+  "model": "mlx-community/Qwen3-1.7B-bf16",
+  "model_revision": "9cd6692855d3e06772228e9a962b2606359b2d24",
+  "backend": "mlx-lm 0.32.2, mlx 0.32.5",
+  "generator_hardware": "Mac mini M4 16 GB, MLX bf16",
+  "system": "hybrid_dbsf+rerank_parent",
+  "top_k": 3,
+  "max_tokens": 256,
+  "stop": [
+    "<|endoftext|>"
+  ],
+  "prompt_sha256": "ec6fdc37c2bcde00",
+  "queries_sha256": "9cc1e5374f500ec4",
+  "docs_sha256": "6348f3c18f738177",
+  "retrieval": "saved: m3_retrieval_mac_hybrid_dbsf+rerank_parent.jsonl",
+  "retrieval_sha256": "92f9abdb73d87205",
+  "retrieval_hardware": "Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32",
+  "reranker": "ncbi/MedCPT-Cross-Encoder",
+  "rewrites": null,
+  "dense_model": "BAAI/bge-small-en-v1.5",
+  "bm25_avg_len": 42.41540661838354
+}
