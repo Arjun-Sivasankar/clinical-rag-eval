@@ -7,6 +7,7 @@ services:
     ports:
       - "127.0.0.1:6333:6333"   # REST
       - "127.0.0.1:6334:6334"   # gRPC
+    # The index has 207,664 chunks with 384-d vectors (about 0.3 GB of raw vectors).
     mem_limit: 2g
     volumes:
       # Named volume (inside Docker's disk): Qdrant needs a POSIX filesystem, and the

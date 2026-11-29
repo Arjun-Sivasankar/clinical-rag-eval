@@ -1,11 +1,15 @@
-"""Every port published by Docker Compose must be bound to localhost."""
+"""Every port published by the Compose files in the repo root must be bound to localhost."""
 
 import pytest
 import yaml
 
 from clinical_rag.config import REPO_ROOT
 
-COMPOSE_FILES = sorted(p for p in REPO_ROOT.glob("*compose*.yml") if not p.name.startswith("."))
+COMPOSE_FILES = sorted(
+    p
+    for p in REPO_ROOT.glob("*compose*")
+    if p.suffix in (".yml", ".yaml") and not p.name.startswith(".")
+)
 
 
 def host_ip(port) -> str | None:
