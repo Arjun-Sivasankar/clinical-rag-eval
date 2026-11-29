@@ -4,12 +4,20 @@ ifeq ($(OS),)
 PY = .venv/bin/python
 endif
 
-.PHONY: setup qdrant prepare index eval-retrieval eval-rerank report site eval test lint
+.PHONY: setup serve-mlx qdrant prepare index eval-retrieval eval-rerank report site eval test lint
 
 setup:            ## venv with CUDA 12.8 PyTorch (RTX 50xx) + project
 	uv venv --python 3.12 .venv
 	uv pip install --python $(PY) torch --index-url https://download.pytorch.org/whl/cu128
 	uv pip install --python $(PY) -e ".[dev]"
+
+# Apple silicon only. MLX-LM has its own venv, so its dependencies stay separate. One request at a
+# time, and a small prompt cache, keep memory low on a 16 GB machine.
+MLX_VENV ?= $(HOME)/.venvs/mlx-lm
+MLX_MODEL ?= mlx-community/Qwen3-1.7B-bf16
+serve-mlx:        ## model server on 127.0.0.1:8081 (OpenAI-compatible API under /v1)
+	$(MLX_VENV)/bin/mlx_lm.server --model $(MLX_MODEL) --host 127.0.0.1 --port 8081 \
+		--decode-concurrency 1 --prompt-concurrency 1 --prompt-cache-size 2
 
 qdrant:           ## start Qdrant in Docker
 	docker compose up -d qdrant

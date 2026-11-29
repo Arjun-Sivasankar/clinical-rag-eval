@@ -118,15 +118,50 @@ python -m clinical_rag.report               # results table -> results/summary.m
 Or `make eval` (Git Bash or Linux/macOS). Use `.venv/bin/python` on Linux/macOS. Settings come
 from environment variables (`QDRANT_URL`, `CRAG_DENSE_MODEL`, `CRAG_DEVICE`, ...; see
 `src/clinical_rag/config.py`). Tests run without downloads or a GPU (in-memory Qdrant, fake
-encoders): `python -m pytest -m "not slow"`.
+encoders): `python -m pytest -m "not slow and not server"`.
+
+### Model server (Apple silicon)
+
+The generator runs on MLX-LM, which serves an OpenAI-compatible API. Why it's used is in
+[ADR 1](docs/adr/0001-mlx-lm-generator.md). MLX-LM gets its own venv:
+
+```bash
+uv venv --python 3.12 ~/.venvs/mlx-lm
+uv pip install --python ~/.venvs/mlx-lm/bin/python mlx-lm==0.32.2
+make serve-mlx    # http://127.0.0.1:8081/v1, this machine only; stop it with Ctrl+C
+```
+
+The first start downloads the model (about 3.5 GB) into the Hugging Face cache (`HF_HOME`). The
+measured runs used revision `9cd6692855d3e06772228e9a962b2606359b2d24`. In another terminal, this
+checks that the server answers:
+
+```bash
+CRAG_LLM_BASE_URL=http://127.0.0.1:8081/v1 CRAG_LLM_MODEL=mlx-community/Qwen3-1.7B-bf16 \
+  python -m pytest -m server
+```
+
+On a Mac mini (M4, 16 GB; MLX, bf16), 50 prompts with three abstracts each (median 1,082 tokens),
+sent one at a time after 3 warm-up requests, gave:
+
+- time to first token: 1.05 s median, 1.24 s p95
+- full answer: 5.6 s median, 7.0 s p95 (median 114 tokens)
+- speed: 949 tokens/s for prompts and 24.8 tokens/s for answers
+- server memory: 4.8 GB at its peak (the macOS `phys_footprint`, which includes GPU memory)
+
+The server's exact command and the result of every request are in
+`results/m3_server_mlx_qwen3-1.7b-bf16.json`. To measure your own server, see
+`python -m clinical_rag.cli bench-server --help`.
 
 ## Layout
 
 ```
 src/clinical_rag/   data.py chunking.py encoders.py index.py retrieve.py rerank.py
                     metrics.py evaluate.py significance.py report.py cli.py
+                    hardware.py generate.py server_bench.py rag.py ragas_eval.py judge.py
+                    api.py site.py
 results/            metrics JSON + Markdown per run, significance tests, summary.md,
                     runs/*.jsonl (gold rank and top 10 per query)
+docs/adr/           decisions with trade-offs
 tests/              pytest suite (data, chunking, metrics, retrieval, reranking, significance)
 ```
 
@@ -136,7 +171,8 @@ tests/              pytest suite (data, chunking, metrics, retrieval, reranking,
   Jin et al., EMNLP 2019), loaded from the authors' Hugging Face copy `qiaojin/PubMedQA`.
 - Models (downloaded at run time, not redistributed): `BAAI/bge-small-en-v1.5` and
   `BAAI/bge-reranker-base` (MIT), `cross-encoder/ms-marco-MiniLM-L6-v2` (Apache-2.0),
-  `ncbi/MedCPT-Cross-Encoder` (see its model card), fastembed `Qdrant/bm25`.
+  `ncbi/MedCPT-Cross-Encoder` (see its model card), fastembed `Qdrant/bm25`,
+  `mlx-community/Qwen3-1.7B-bf16` (Apache-2.0).
 
 ## Licence
 
