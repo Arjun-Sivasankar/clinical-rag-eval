@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,6 +26,42 @@ from .generate import (
 )
 from .metrics import mrr_at_k, ndcg_at_k, percentiles, recall_at_k
 from .retrieve import Retriever
+
+
+def answer(
+    llm: LLMClient, question: str, contexts: Sequence[tuple[str, str]], max_tokens: int
+) -> tuple[dict, float]:
+    """Generate an answer from (pmid, abstract) contexts: (parsed answer, latency in ms)."""
+    c = llm.chat(answer_messages(question, contexts), max_tokens=max_tokens)
+    return {
+        "raw": c.text,
+        "label": parse_label(c.text),
+        "explanation": parse_explanation(c.text),
+        "cited": cited_pmids(c.text),
+        "completion_tokens": c.completion_tokens,
+    }, c.latency_ms
+
+
+def answer_saved(
+    llm: LLMClient,
+    question: str,
+    top10: Sequence[str],
+    parents: Mapping[str, str],
+    top_k: int,
+    max_tokens: int,
+) -> dict:
+    """Answer from a saved retrieval run (its `top10` PMIDs), so Qdrant need not be running. Only
+    the generation is timed here; the retrieval times are in the retrieval run."""
+    if not 1 <= top_k <= 10:
+        raise ValueError(f"a saved run has 10 abstracts per question, so top_k can't be {top_k}")
+    contexts = [(pmid, parents[pmid]) for pmid in top10[:top_k]]
+    out, ms = answer(llm, question, contexts, max_tokens)
+    return {
+        "ranked": list(top10),
+        "contexts": [p for p, _ in contexts],
+        **out,
+        "timings_ms": {"generate": ms},
+    }
 
 
 @dataclass
@@ -51,18 +87,13 @@ class RAGPipeline:
             timings[f"retrieve_{stage}"] = ms
         ranked = res.ranked_pmids()
         contexts = [(pmid, self.parents[pmid]) for pmid in ranked[: self.top_k]]
-        c = self.llm.chat(answer_messages(question, contexts), max_tokens=self.max_tokens)
-        timings["generate"] = c.latency_ms
+        out, timings["generate"] = answer(self.llm, question, contexts, self.max_tokens)
         timings["total"] = (time.perf_counter() - t_all) * 1000.0
         return {
             "query": query,
             "ranked": ranked[:20],
             "contexts": [p for p, _ in contexts],
-            "raw": c.text,
-            "label": parse_label(c.text),
-            "explanation": parse_explanation(c.text),
-            "cited": cited_pmids(c.text),
-            "completion_tokens": c.completion_tokens,
+            **out,
             "timings_ms": timings,
         }
 
@@ -113,6 +144,8 @@ def open_run(rows_path: Path, config: dict) -> dict[str, dict]:
     off mid-write) is dropped and the file rewritten, so the next append starts on a clean line.
     """
     cfg_path = rows_path.with_suffix(".config.json")
+    if not cfg_path.exists() and rows_path.with_suffix(".json").exists():
+        raise SystemExit(f"{rows_path.stem} is the name of another kind of run; use a new --name")
     if cfg_path.exists():
         old = json.loads(cfg_path.read_text(encoding="utf-8"))
         if old != config:

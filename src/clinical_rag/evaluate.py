@@ -3,10 +3,12 @@ setting, batch size 1), score at abstract (PMID) level, and record per-stage lat
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import time
 from collections import defaultdict
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -21,6 +23,8 @@ from .retrieve import Retriever
 log = logging.getLogger(__name__)
 
 KS = (1, 5, 10, 20)
+# A system name with this ending searches with the rewritten query instead of the question.
+REWRITE = "@rewrite"
 
 
 def evaluate_systems(
@@ -29,8 +33,13 @@ def evaluate_systems(
     queries: pd.DataFrame,
     chunk_limit: int = 100,
     warmup: int = 10,
+    rewrites: Mapping[str, dict] | None = None,
 ) -> list[tuple[dict, list[dict]]]:
     """Evaluate several systems interleaved query by query, so they share the same machine state.
+
+    `rewrites` (qid -> {"query", "ms"}, from `crag rewrite`) is needed for systems that end in
+    `@rewrite`. Their end-to-end time is the search plus the rewrite time saved earlier, because
+    the model and Qdrant don't have to run at the same time.
 
     On a laptop GPU the clock and power state drift during a run; running systems one after the
     other would bias latency against whichever runs first. Every system is warmed up first, then
@@ -38,20 +47,34 @@ def evaluate_systems(
     """
     if len(set(systems)) != len(systems):
         raise ValueError(f"duplicate systems in {systems}")
+    if any(s.endswith(REWRITE) for s in systems):
+        missing = [q for q in queries["qid"] if q not in (rewrites or {})]
+        if missing:
+            raise ValueError(f"{len(missing)} questions have no rewritten query, e.g. {missing[0]}")
+
+    def search(system: str, row):
+        if not system.endswith(REWRITE):
+            return retriever.search(system, row.question, limit=chunk_limit)
+        rewrite = rewrites[row.qid]
+        res = retriever.search(system.removesuffix(REWRITE), rewrite["query"], limit=chunk_limit)
+        res.timings_ms["rewrite"] = rewrite["ms"]
+        res.timings_ms["total"] += rewrite["ms"]
+        return res
+
+    rows = list(queries.itertuples(index=False))
     # Warm-up queries (model load, CUDA kernels, Qdrant caches) are not timed or scored.
-    for q in queries["question"].head(warmup):
+    for row in rows[:warmup]:
         for system in systems:
-            retriever.search(system, q, limit=chunk_limit)
+            search(system, row)
 
     scores = {s: defaultdict(list) for s in systems}
     timings = {s: defaultdict(list) for s in systems}
     per_query: dict[str, list[dict]] = {s: [] for s in systems}
-    rows = list(queries.itertuples(index=False))
     for i, row in enumerate(tqdm(rows, desc="+".join(systems))):
         gold = [row.gold_pmid]
         order = systems[i % len(systems) :] + systems[: i % len(systems)]
         for system in order:
-            res = retriever.search(system, row.question, limit=chunk_limit)
+            res = search(system, row)
             ranked = res.ranked_pmids()
             sc = scores[system]
             for k in KS:
@@ -120,20 +143,22 @@ def format_table(summaries: list[dict]) -> str:
 def write_results(
     out_dir: Path, name: str, summaries: list[dict], per_query: dict[str, list[dict]], meta: dict
 ) -> Path:
-    out_dir.mkdir(parents=True, exist_ok=True)
+    runs = out_dir / "runs"
+    runs.mkdir(parents=True, exist_ok=True)
+    checksums = {}
+    for system, rows in per_query.items():
+        data = "".join(json.dumps(r) + "\n" for r in rows).encode()
+        (runs / f"{name}_{system}.jsonl").write_bytes(data)
+        checksums[system] = hashlib.sha256(data).hexdigest()[:16]
     meta = {
         **meta,
+        "runs_sha256": checksums,  # so a later stage knows the rows belong to this file
         "hardware": hardware_info(),
         "finished_utc": datetime.now(UTC).isoformat(timespec="seconds"),
     }
     (out_dir / f"{name}.json").write_text(
         json.dumps({"meta": meta, "summaries": summaries}, indent=2) + "\n", encoding="utf-8"
     )
-    runs = out_dir / "runs"
-    runs.mkdir(exist_ok=True)
-    for system, rows in per_query.items():
-        with open(runs / f"{name}_{system}.jsonl", "w", encoding="utf-8", newline="\n") as f:
-            f.writelines(json.dumps(r) + "\n" for r in rows)
     path = out_dir / f"{name}.md"
     path.write_text(render_markdown(name, summaries, meta), encoding="utf-8", newline="\n")
     return path
@@ -143,6 +168,7 @@ def render_markdown(name: str, summaries: list[dict], meta: dict) -> str:
     """Markdown report for one results file; `python -m clinical_rag.evaluate <json>` re-renders
     it from the JSON."""
     rerank = bool(meta.get("reranker"))
+    rewrites = meta.get("rewrites")
     return (
         f"# {name}\n\n"
         f"Corpus: {meta.get('n_docs')} abstracts, {meta.get('n_chunks')} chunks. "
@@ -167,6 +193,14 @@ def render_markdown(name: str, summaries: list[dict], meta: dict) -> str:
         "Recall@k = Hit@k. Latency: one query at a time; *search* is the Qdrant call"
         + ("; *rerank* is the batched cross-encoder pass" if rerank else "")
         + "; *end-to-end* adds query encoding.\n\n"
+        + (
+            f"Systems ending in `{REWRITE}` search with a query rewritten by "
+            f"`{rewrites['model']}` ({rewrites['backend']}; {rewrites['generator_hardware']}). "
+            "The rewriting ran earlier, on its own. Its saved time is added to their end-to-end "
+            "time, so that total wasn't measured in one go.\n\n"
+            if rewrites
+            else ""
+        )
         + format_table(summaries)
         + f"\nGenerated {meta['finished_utc']} by `crag eval-retrieval`.\n"
     )
