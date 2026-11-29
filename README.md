@@ -350,6 +350,25 @@ make langfuse-down
 - To open the web page, create a local user on it. Not checked yet: this Compose file hasn't been
   started. The tests check the spans with the real SDK, without a server.
 
+### API in Docker
+
+After `crag prepare` and `crag index`, this starts Qdrant and the API. Both have ports on this
+machine only:
+
+```bash
+docker compose up -d --build        # API: http://127.0.0.1:8088, docs at /docs
+curl -s http://127.0.0.1:8088/search -H 'Content-Type: application/json' \
+  -d '{"question": "Does aspirin reduce the risk of preeclampsia?", "k": 3}'
+docker compose down                 # keeps the index and the models in their volumes
+```
+
+- The API runs on the CPU, as a normal user, with the data folder mounted read-only
+  (`CRAG_DATA_DIR`, default `./data`). It downloads its models on first use, into a volume or the
+  folder in `CRAG_MODEL_CACHE`.
+- `/answer` also needs a model server, and returns 503 without one. To use `make serve-mlx` on the
+  same Mac, set `CRAG_LLM_BASE_URL=http://host.docker.internal:8081/v1`. On a 16 GB Mac, the model
+  server, Qdrant and the API together may cause heavy swapping.
+
 ## Layout
 
 ```
