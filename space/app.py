@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import html
+import os
 from pathlib import Path
 
-import gradio as gr
+os.environ["GRADIO_ANALYTICS_ENABLED"] = "False"  # read when Gradio is imported
 
-from clinical_rag.demo import RERANKER, Demo
+import gradio as gr  # noqa: E402
+
+from clinical_rag.demo import RERANKER, Demo  # noqa: E402
 
 DEMO = Demo.load(Path(__file__).parent / "data")
 META = DEMO.meta
@@ -73,4 +76,4 @@ with gr.Blocks(title="Biomedical search demo") as app:
     box.submit(run, box, [live, cached])
 
 if __name__ == "__main__":
-    app.launch(server_name="127.0.0.1")
+    app.launch()  # on 127.0.0.1, unless GRADIO_SERVER_NAME says otherwise (as on Spaces)
