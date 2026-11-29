@@ -52,6 +52,10 @@ def test_summarise_scores_ignores_failures():
     s = summarise_scores(scores)
     assert s["n"] == 2 and s["faithfulness"] == 0.5 and s["context_recall"] == 0.5
     assert s["context_recall_failed"] == 1 and s["answer_correctness"] == pytest.approx(0.3)
+    # three more planned questions had an empty answer or failed completely
+    s = summarise_scores(scores, planned=5)
+    assert s["n"] == 5 and s["faithfulness"] == 0.5
+    assert s["faithfulness_failed"] == 3 and s["context_recall_failed"] == 4
 
 
 def test_usage_tracking_is_off_even_if_the_environment_turns_it_on():

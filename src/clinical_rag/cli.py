@@ -568,11 +568,12 @@ def cmd_ragas(args) -> None:
         raise SystemExit(f"{args.generations} was made from other questions or abstracts")
     device = resolve_device(s.device)
     queries = pd.read_parquet(s.data_dir / "queries.parquet").set_index("qid")
+    if args.limit:  # before empty answers are skipped, so every run plans the same questions
+        gen_rows = gen_rows[: args.limit]
+    planned = [r["qid"] for r in gen_rows]
     samples = samples_from_generations(
         gen_rows, queries["question"], queries["long_answer"], _load_parents()
     )
-    if args.limit:
-        samples = samples[: args.limit]
     rows_path = s.results_dir / f"{args.name}.jsonl"
     config = {
         "generations": args.generations,
@@ -618,9 +619,10 @@ def cmd_ragas(args) -> None:
     scores = [done[x["qid"]] for x in samples if x["qid"] in done]
     meta = {
         **config,
+        "question_ids": planned,
         "finished_utc": datetime.now(UTC).isoformat(timespec="seconds"),
     }
-    summary = summarise_scores(scores)
+    summary = summarise_scores(scores, planned=len(planned))
     # With several workers, samples wait for each other, so this is not evaluator compute time.
     summary["seconds_per_sample"] = percentiles([x["seconds"] for x in scores])
     (s.results_dir / f"{args.name}.json").write_text(

@@ -142,6 +142,7 @@ def build(results_dir: Path) -> str:
 
 START, END = "<!-- results:start -->", "<!-- results:end -->"
 ANSWERS = ("<!-- answers:start -->", "<!-- answers:end -->")
+NO_ANSWERS = "No answer runs have finished yet."
 
 
 def splice(readme: str, table: str, markers: tuple[str, str] = (START, END)) -> str:
@@ -160,9 +161,10 @@ def main() -> None:
     (s.results_dir / "summary.md").write_text(summary, encoding="utf-8", newline="\n")
     readme = REPO_ROOT / "README.md"
     if readme.exists() and START in (content := readme.read_text(encoding="utf-8")):
+        if not all(marker in content for marker in ANSWERS):
+            raise SystemExit(f"README.md has no {ANSWERS[0]} and {ANSWERS[1]} markers")
         content = splice(content, text)
-        if ANSWERS[0] in content:
-            content = splice(content, answers, ANSWERS)
+        content = splice(content, answers or NO_ANSWERS, ANSWERS)
         readme.write_text(content, encoding="utf-8", newline="\n")
     print(summary)
 
