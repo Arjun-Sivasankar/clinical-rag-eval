@@ -200,3 +200,14 @@ def test_page_counts_come_from_results(results):
     page = build_page(results)
     assert "Share of the 3 questions" in page  # n_queries from the fixture
     assert "up from 0.700 for BM25" in page  # BM25 found by system id
+
+
+def test_labels_fit_the_chart():
+    """About 7 px per character at 12 px: labels must fit left of the plot, and the last tick
+    label must fit on the right."""
+    for label, _, _ in ROWS:
+        assert len(label) * 7 <= 330 - 12, label
+    svg = dot_plot([{"v": 1.0, "label": "a"}], lambda r: r["v"], ".0f", 0, 2000, [0, 2000], " ms")
+    width = float(re.search(r'viewBox="0 0 (\d+) ', svg).group(1))
+    last_tick = float(re.findall(r'<text x="([\d.]+)"[^>]*>2000 ms</text>', svg)[0])
+    assert last_tick + len("2000 ms") * 7 / 2 <= width

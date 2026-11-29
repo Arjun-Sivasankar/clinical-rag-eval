@@ -45,7 +45,8 @@ def dot_plot(
 ) -> str:
     """Horizontal dot plot, one row per pipeline, one shared axis from lo to hi."""
     label_w, plot_w, row_h, top = 330, 560, 26, 24
-    width, height = label_w + plot_w + 20, top + row_h * len(rows) + 28
+    # 40 px on the right, so that a centred tick label such as "2000 ms" fits
+    width, height = label_w + plot_w + 40, top + row_h * len(rows) + 28
 
     def x(v: float) -> float:  # clamped, so an out-of-range value never covers the labels
         return label_w + min(max((v - lo) / (hi - lo), 0.0), 1.0) * plot_w

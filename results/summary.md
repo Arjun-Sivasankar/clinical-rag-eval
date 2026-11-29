@@ -19,7 +19,7 @@ Hardware: NVIDIA GeForce RTX 5060 Laptop GPU (8.0 GB), Windows-11-10.0.26200-SP0
 | Dense (bge-small-en-v1.5) | 0.823 | 0.949 | 0.965 | 0.878 | 0.899 | - | 17 / 32 |
 | Hybrid, DBSF fusion | 0.842 | 0.957 | 0.970 | 0.892 | 0.911 | - | 12 / 29 |
 | Hybrid DBSF + MedCPT cross-encoder, abstracts | 0.891 | 0.975 | 0.979 | 0.930 | 0.942 | 1051 / 1212 | 1063 / 1229 |
-| Query rewriting (Qwen3-1.7B) + hybrid DBSF + MedCPT, abstracts | 0.866 | 0.964 | 0.972 | 0.910 | 0.926 | 1031 / 1167 | 1620 / 1976 |
+| Query rewriting + hybrid + MedCPT, abstracts | 0.866 | 0.964 | 0.972 | 0.910 | 0.926 | 1031 / 1167 | 1620 / 1976 |
 
 Hardware: Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32. Queries were rewritten by mlx-community/Qwen3-1.7B-bf16 (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX bf16) in an earlier run. Its saved time is added to the end-to-end time, so that total wasn't measured in one go. The rewriting may not reproduce exactly (see the README's caveats).
 
