@@ -131,8 +131,10 @@ uv pip install --python ~/.venvs/mlx-lm/bin/python mlx-lm==0.32.2
 make serve-mlx    # http://127.0.0.1:8081/v1, this machine only; stop it with Ctrl+C
 ```
 
-The first start downloads the model (about 3.5 GB) into the Hugging Face cache (`HF_HOME`). The
-measured runs used revision `9cd6692855d3e06772228e9a962b2606359b2d24`. In another terminal, this
+The first start downloads the model (about 3.5 GB) into the Hugging Face cache (`HF_HOME`).
+`make serve-mlx` stops if the model's main branch is no longer revision
+`9cd6692855d3e06772228e9a962b2606359b2d24`, which all the measured runs used. The server itself
+runs offline and only lets its own origin read its replies. In another terminal, this
 checks that the server answers:
 
 ```bash
@@ -143,10 +145,12 @@ CRAG_LLM_BASE_URL=http://127.0.0.1:8081/v1 CRAG_LLM_MODEL=mlx-community/Qwen3-1.
 On a Mac mini (M4, 16 GB; MLX, bf16), 50 prompts with three abstracts each (median 1,082 tokens),
 sent one at a time after 3 warm-up requests, gave:
 
-- time to first token: 1.05 s median, 1.24 s p95
-- full answer: 5.6 s median, 7.0 s p95 (median 114 tokens)
-- speed: 949 tokens/s for prompts and 24.8 tokens/s for answers
-- server memory: 4.8 GB at its peak (the macOS `phys_footprint`, which includes GPU memory)
+- time to first token: 1.04 s median, 1.23 s p95
+- full answer: 5.7 s median, 7.5 s p95 (median 117 tokens; every answer ended on its own)
+- prompts: 957 uncached tokens/s, up to the first answer token
+- answers: 25.2 tokens/s after the first token
+- server memory: 4.9 GB at its peak since it started, so including loading the model (the macOS
+  `phys_footprint`, which includes GPU memory)
 
 The server's exact command and the result of every request are in
 `results/m3_server_mlx_qwen3-1.7b-bf16.json`. To measure your own server, see

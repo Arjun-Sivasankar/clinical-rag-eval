@@ -26,10 +26,15 @@ Serve `mlx-community/Qwen3-1.7B-bf16` (Apache-2.0, converted from `Qwen/Qwen3-1.
 
 - It listens on `127.0.0.1:8081` only. The server has only basic security checks, so it must not
   be reachable from the network. Port 8080, its default, is left free for a FHIR server.
+- By default, the server lets any website read its replies, and loads (and downloads) whatever
+  model a request names. So only its own origin may read replies, and it runs with
+  `HF_HUB_OFFLINE=1`: it can load only models that are already in the cache.
+- `make serve-mlx` checks that the model is revision `9cd6692855d3e06772228e9a962b2606359b2d24`.
 - It handles one request at a time (`--decode-concurrency 1 --prompt-concurrency 1`) and keeps at
   most two prompts in its cache (`--prompt-cache-size 2`), to limit memory on a 16 GB machine.
 - Qwen3's thinking mode is turned off in every request, with
-  `chat_template_kwargs: {"enable_thinking": false}`. MLX-LM's server supports this.
+  `chat_template_kwargs: {"enable_thinking": false}`. The RAG client and the benchmark both do
+  this. The benchmark also fails if a reply contains reasoning.
 - MLX-LM has its own virtual environment, so its dependencies stay separate from the project's.
 
 The model isn't quantized (bf16), as first planned for vLLM. It takes about 3.4 GB on disk.
@@ -43,4 +48,6 @@ The model isn't quantized (bf16), as first planned for vLLM. It takes about 3.4 
 - Retrieval also runs on the Mac for M3, so latencies can't be compared with M1 and M2. Every
   comparison in M3 needs a baseline measured on the Mac too.
 - The same model and prompt may give slightly different text on another server or chip, even
-  at temperature 0.
+  at temperature 0. Two benchmark runs on this Mac gave slightly different answer lengths.
+- A website open on the same machine can still send the server simple requests, although it can't
+  read the replies. MLX-LM has no option to block that, so stop the server when it isn't needed.

@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from clinical_rag.generate import LLMClient, answer_messages, parse_label
-from clinical_rag.server_bench import parse_footprint, stream_chat, summarise
+from clinical_rag.server_bench import parse_footprint, sse_data, stream_chat, summarise
 
 USAGE = {"prompt_tokens": 100, "completion_tokens": 5}
 
@@ -29,11 +29,37 @@ def _delta(text=None):
     return {"choices": [{"delta": {"role": "assistant"} | ({"content": text} if text else {})}]}
 
 
+def test_sse_data_splits_on_newlines_only():
+    chunks = ['data: {"a": "x\u2028', 'y"}\r\n\r', "\n: ping\nda", "ta: [DONE]"]
+    assert list(sse_data(chunks)) == ['{"a": "x\u2028y"}', "[DONE]"]
+
+
+@pytest.mark.parametrize(
+    "delta",
+    [{"reasoning": "hmm"}, {"reasoning_content": "hmm"}, {"content": "<think>\nhmm"}],
+)
+def test_stream_chat_rejects_reasoning(delta):
+    events = _events({"choices": [{"delta": delta}]}, {"choices": [], "usage": USAGE})
+    with pytest.raises(ValueError, match="thinking"):
+        stream_chat(_client(events), "m", [], 8)
+
+
+def test_stream_chat_keeps_unreported_cache_hits_apart_from_zero():
+    last = {"choices": [{"delta": {}, "finish_reason": "length"}]}
+    out = stream_chat(_client(_events(_delta("hi"), last, {"usage": USAGE})), "m", [], 8)
+    assert out["cached_tokens"] is None and out["finish_reason"] == "length"
+    summary = summarise([out])
+    assert summary["cached_tokens_total"] is None
+    assert summary["uncached_prompt_tokens_per_s"] is None
+    assert summary["finish_reasons"] == {"length": 1}
+
+
 def test_stream_chat_times_the_first_text_and_reads_usage():
     usage = {**USAGE, "prompt_tokens_details": {"cached_tokens": 40}}
     seen: list = []
     # The role-only event is not the first token. The clock runs at the start, first text and end.
-    text = ": keep-alive\n\n" + _events(_delta(), _delta("Answer"), _delta(": yes"))
+    stop = {"choices": [{"delta": {}, "finish_reason": "stop"}]}
+    text = ": keep-alive\n\n" + _events(_delta(), _delta("Answer"), _delta(": yes"), stop)
     text = text.replace("data: [DONE]", f"data: {json.dumps({'choices': [], 'usage': usage})}")
     ticks = iter([1.0, 1.5, 3.5])
     out = stream_chat(_client(text, seen), "m", [], 64, clock=lambda: next(ticks))
@@ -43,6 +69,7 @@ def test_stream_chat_times_the_first_text_and_reads_usage():
         "prompt_tokens": 100,
         "cached_tokens": 40,
         "completion_tokens": 5,
+        "finish_reason": "stop",
     }
     assert seen[0]["stream"] and seen[0]["temperature"] == 0.0
     assert seen[0]["chat_template_kwargs"] == {"enable_thinking": False}
@@ -64,6 +91,7 @@ def test_summarise_rates():
             "prompt_tokens": 100,
             "cached_tokens": 40,
             "completion_tokens": 5,
+            "finish_reason": "stop",
         },
         # 240 new prompt tokens in 1.5 s; 10 tokens after the first in 1.5 s
         {
@@ -72,16 +100,18 @@ def test_summarise_rates():
             "prompt_tokens": 240,
             "cached_tokens": 0,
             "completion_tokens": 11,
+            "finish_reason": "stop",
         },
     ]
     s = summarise(rows)
     assert s["n_requests"] == 2 and s["cached_tokens_total"] == 40
-    assert s["prompt_tokens_per_s"] == pytest.approx(300 / 2.0)
+    assert s["uncached_prompt_tokens_per_s"] == pytest.approx(300 / 2.0)
     assert s["decode_tokens_per_s"] == pytest.approx(14 / 3.5)
 
 
 def test_decode_rate_needs_more_than_one_token():
     row = {"ttft_ms": 1.0, "total_ms": 2.0, "prompt_tokens": 1, "cached_tokens": 0}
+    row["finish_reason"] = "stop"
     assert summarise([{**row, "completion_tokens": 1}])["decode_tokens_per_s"] is None
 
 

@@ -442,6 +442,8 @@ def cmd_bench_server(args) -> None:
     out_path = s.results_dir / f"{args.name}.json"
     if out_path.exists():
         raise SystemExit(f"{out_path} exists; use a new --name")
+    if args.server_pid:
+        memory_mb(args.server_pid)  # fail now, not after the run
     parents = _load_parents()
     queries = pd.read_parquet(s.data_dir / "queries.parquet")
     need = args.warmup + args.requests
@@ -463,6 +465,7 @@ def cmd_bench_server(args) -> None:
         ]
     meta = {
         "model": args.model,
+        "model_revision": args.model_revision,
         "backend": args.backend,
         "server_hardware": args.server_hardware,
         "server_command": args.server_command,
@@ -478,7 +481,8 @@ def cmd_bench_server(args) -> None:
     result = {"meta": meta, "summary": summarise(rows), "requests": rows}
     if args.server_pid:
         result["server_memory"] = memory_mb(args.server_pid)
-    out_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")
+    with open(out_path, "x", encoding="utf-8", newline="\n") as f:  # never overwrites
+        f.write(json.dumps(result, indent=2) + "\n")
     log.info("%s: %s %s", args.name, result["summary"], result.get("server_memory", ""))
 
 
@@ -555,10 +559,16 @@ def main(argv: list[str] | None = None) -> None:
     pb = sub.add_parser("bench-server", help="speed and memory of a model server on RAG prompts")
     pb.add_argument("--base-url", required=True, help="OpenAI-compatible API, e.g. .../v1")
     pb.add_argument("--model", required=True)
+    pb.add_argument("--model-revision", required=True, help="model commit the server loaded")
     pb.add_argument("--backend", required=True, help="e.g. 'mlx-lm 0.32.2'")
     pb.add_argument("--server-hardware", required=True, help="including the precision")
     pb.add_argument("--server-command", required=True, help="exact command, saved with the result")
-    pb.add_argument("--server-pid", type=int, default=0, help="macOS: also record its peak memory")
+    pb.add_argument(
+        "--server-pid",
+        type=int,
+        default=0,
+        help="macOS: also record the peak memory of this process (the one that owns the port)",
+    )
     pb.add_argument("--requests", type=int, default=50)
     pb.add_argument("--warmup", type=int, default=3, help="requests sent first and not measured")
     pb.add_argument("--top-k", type=int, default=3, help="abstracts per prompt")
