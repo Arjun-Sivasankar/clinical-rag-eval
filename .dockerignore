@@ -1,0 +1,9 @@
+*
+!pyproject.toml
+!README.md
+!src
+**/__pycache__
+**/._*
+**/.env*
+**/.DS_Store
+**/*.egg-info
