@@ -380,11 +380,12 @@ docker compose down                 # keeps the index and the models in their vo
 src/clinical_rag/   data.py chunking.py encoders.py index.py retrieve.py rerank.py
                     metrics.py evaluate.py significance.py report.py cli.py
                     hardware.py generate.py server_bench.py rag.py ragas_eval.py judge.py
-                    final.py prompts.py tracing.py langfuse_env.py
+                    final.py prompts.py tracing.py langfuse_env.py demo.py
                     api.py site.py
 results/            metrics JSON + Markdown per run, significance tests, summary.md,
                     runs/*.jsonl (gold rank and top 10 per query)
 docs/adr/           decisions with trade-offs
+space/              CPU demo: live search with a small index, and cached answers (not published)
 tests/              pytest suite (data, chunking, metrics, retrieval, reranking, significance)
 ```
 
