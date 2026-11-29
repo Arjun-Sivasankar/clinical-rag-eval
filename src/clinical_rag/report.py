@@ -45,6 +45,20 @@ ROWS = [
         "m2_rerank_MedCPT-Cross-Encoder",
         "hybrid_dbsf+rerank_parent",
     ),
+    # M3: the five rows of the final ablation, measured again on one Mac
+    ("BM25 (Qdrant sparse, IDF)", "m3_retrieval_mac", "bm25"),
+    ("Dense (bge-small-en-v1.5)", "m3_retrieval_mac", "dense"),
+    ("Hybrid, DBSF fusion", "m3_retrieval_mac", "hybrid_dbsf"),
+    (
+        "Hybrid DBSF + MedCPT cross-encoder, abstracts",
+        "m3_retrieval_mac",
+        "hybrid_dbsf+rerank_parent",
+    ),
+    (
+        "Query rewriting (Qwen3-1.7B) + hybrid DBSF + MedCPT, abstracts",
+        "m3_retrieval_mac",
+        "hybrid_dbsf+rerank_parent@rewrite",
+    ),
 ]
 
 
@@ -72,6 +86,7 @@ def collect(results_dir: Path) -> list[dict]:
                 "source": stem,
                 "hardware": describe(meta),
                 "qdrant": meta.get("qdrant_server"),
+                "rewrites": meta.get("rewrites") if system.endswith("@rewrite") else None,
                 **s,
             }
         )
@@ -103,9 +118,24 @@ def _table(rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def rewrite_note(rows: list[dict]) -> str:
+    """How the query-rewriting rows were measured; empty if there are none."""
+    rewrites = next((r["rewrites"] for r in rows if r["rewrites"]), None)
+    if not rewrites:
+        return ""
+    return (
+        f"Queries were rewritten by {rewrites['model']} ({rewrites['backend']}; "
+        f"{rewrites['generator_hardware']}) in an earlier run. Its saved time is added to the "
+        "end-to-end time, so that total wasn't measured in one go."
+    )
+
+
 def build(results_dir: Path) -> str:
-    groups = by_hardware(collect(results_dir))
-    return "\n".join(f"{_table(rows)}\n\nHardware: {hw}.\n" for hw, rows in groups.items())
+    parts = []
+    for hw, rows in by_hardware(collect(results_dir)).items():
+        note = rewrite_note(rows)
+        parts.append(f"{_table(rows)}\n\nHardware: {hw}.{' ' + note if note else ''}\n")
+    return "\n".join(parts)
 
 
 START, END = "<!-- results:start -->", "<!-- results:end -->"

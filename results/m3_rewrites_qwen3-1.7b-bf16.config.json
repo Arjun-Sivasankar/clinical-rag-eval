@@ -1,0 +1,13 @@
+{
+  "task": "rewrite",
+  "model": "mlx-community/Qwen3-1.7B-bf16",
+  "model_revision": "9cd6692855d3e06772228e9a962b2606359b2d24",
+  "backend": "mlx-lm 0.32.2, mlx 0.32.5",
+  "generator_hardware": "Mac mini M4 16 GB, MLX bf16",
+  "prompt_sha256": "f1f2858f99f7b881",
+  "max_tokens": 64,
+  "stop": [
+    "<|endoftext|>"
+  ],
+  "queries_sha256": "9cc1e5374f500ec4"
+}

@@ -158,7 +158,27 @@ def test_pretty_run():
     assert pretty_run("m2_rerank_bge-reranker-base_hybrid_dbsf+rerank") == (
         "Hybrid DBSF + bge-reranker-base (chunks)"
     )
+    mac = "m3_retrieval_mac_hybrid_dbsf"
+    assert pretty_run(mac) == "Hybrid DBSF"
+    assert pretty_run(f"{mac}+rerank_parent") == "Hybrid DBSF + MedCPT (abstracts)"
+    assert pretty_run(f"{mac}+rerank_parent@rewrite") == (
+        "Rewritten query + Hybrid DBSF + MedCPT (abstracts)"
+    )
     assert pretty_run("something_else") == "something_else"
+
+
+def test_rewrite_rows_say_how_they_were_measured(results):
+    path = results / "m3_retrieval_mac.json"
+    data = json.loads(path.read_text())
+    data["meta"]["hardware"] = {"chip": "Apple M4", "memory_gb": 16, "platform": "macOS"}
+    rewrites = {"model": "Qwen", "backend": "mlx", "generator_hardware": "M4 & bf16"}
+    data["meta"] |= {"device": "mps", "dense_dtype": "fp32", "rewrites": rewrites}
+    path.write_text(json.dumps(data))
+    laptop, mac = build(results).split("| Pipeline |")[1:]
+    note = "Queries were rewritten by Qwen (mlx; M4 & bf16) in an earlier run."
+    assert note in mac and note not in laptop
+    page = build_page(results)
+    assert page.count("Queries were rewritten by Qwen (mlx; M4 &amp; bf16)") == 1
 
 
 def test_markdown_table_uses_the_same_rows(results):
