@@ -5,7 +5,13 @@ skipped when it is not installed (as in CI).
 """
 
 import asyncio
+import json
 import math
+import os
+import subprocess
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
@@ -45,6 +51,13 @@ def test_summarise_scores_ignores_failures():
     s = summarise_scores(scores)
     assert s["n"] == 2 and s["faithfulness"] == 0.5 and s["context_recall"] == 0.5
     assert s["context_recall_failed"] == 1 and s["answer_correctness"] == pytest.approx(0.3)
+
+
+def test_usage_tracking_is_off_even_if_the_environment_turns_it_on():
+    code = "import clinical_rag.ragas_eval, os; print(os.environ['RAGAS_DO_NOT_TRACK'])"
+    env = {**os.environ, "RAGAS_DO_NOT_TRACK": "false"}
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
+    assert out.stdout.strip() == "true", out.stderr
 
 
 ragas = pytest.importorskip("ragas")
@@ -160,3 +173,55 @@ def test_check_endpoint_fails_fast():
 
     with pytest.raises(EvaluatorDown):
         check_endpoint("http://127.0.0.1:9/v1", timeout=0.5)  # nothing listens on port 9
+
+
+def test_ragas_itself_reports_no_usage():
+    from ragas._analytics import do_not_track
+
+    assert do_not_track()
+
+
+def test_evaluator_requests_turn_thinking_off():
+    from ragas.metrics.collections.context_recall.util import ContextRecallOutput
+
+    from clinical_rag.ragas_eval import make_llm
+
+    seen: list = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            reply = json.dumps(REPLIES["ContextRecallOutput"])
+            message = {"role": "assistant", "content": f"```json\n{reply}\n```"}
+            choice = {"index": 0, "finish_reason": "stop", "message": message}
+            usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
+            data = json.dumps(
+                {
+                    "id": "x",
+                    "object": "chat.completion",
+                    "created": 0,
+                    "model": "m",
+                    "choices": [choice],
+                    "usage": usage,
+                }
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        llm = make_llm(f"http://127.0.0.1:{server.server_port}/v1", "m", max_tokens=77)
+        out = asyncio.run(llm.agenerate("prompt", ContextRecallOutput))
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert [c.attributed for c in out.classifications] == [1, 1, 0]
+    assert seen[0]["chat_template_kwargs"] == {"enable_thinking": False}
+    assert seen[0]["max_tokens"] == 77 and seen[0]["temperature"] == 0.0

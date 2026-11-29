@@ -18,9 +18,15 @@ from __future__ import annotations
 
 import asyncio
 import math
+import os
+import time
 from collections.abc import Mapping, Sequence
 
 from .generate import strip_think
+
+# RAGAS sends usage events (model and metric names, counts) to its makers unless this is set. It
+# reads the variable only once, so it's set before RAGAS is imported.
+os.environ["RAGAS_DO_NOT_TRACK"] = "true"
 
 METRICS = ("faithfulness", "context_recall", "answer_correctness")
 
@@ -56,7 +62,8 @@ def samples_from_generations(
 
 def make_llm(base_url: str, model: str, api_key: str = "EMPTY", max_tokens: int = 1024):
     """Evaluator LLM for RAGAS behind an OpenAI-compatible endpoint. MD_JSON mode asks for JSON
-    in a fenced block, which works without server-side structured-output support."""
+    in a fenced block, which works without server-side structured-output support. Thinking is
+    turned off (Qwen3), as for the generator: it would use up `max_tokens` before the JSON."""
     import instructor
     from openai import AsyncOpenAI
     from ragas.llms import llm_factory
@@ -69,6 +76,7 @@ def make_llm(base_url: str, model: str, api_key: str = "EMPTY", max_tokens: int 
         mode=instructor.Mode.MD_JSON,
         temperature=0.0,
         max_tokens=max_tokens,
+        extra_body={"chat_template_kwargs": {"enable_thinking": False}},
     )
 
 
@@ -90,6 +98,7 @@ def make_metrics(llm, embeddings) -> dict:
 
 async def _score_one(sample: dict, metrics: dict) -> dict:
     out = {"qid": sample["qid"]}
+    start = time.perf_counter()
     calls = {
         "faithfulness": lambda m: m.ascore(
             user_input=sample["user_input"],
@@ -113,6 +122,7 @@ async def _score_one(sample: dict, metrics: dict) -> dict:
         except Exception as e:  # noqa: BLE001  - a bad evaluator reply must not stop the run
             out[name] = float("nan")
             out[f"{name}_error"] = f"{type(e).__name__}: {e}"[:300]
+    out["seconds"] = round(time.perf_counter() - start, 2)
     return out
 
 
