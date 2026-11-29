@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 622" width="820" height="622" role="img" aria-label="How the parts of clinical-rag-eval fit together">
+<rect width="820" height="622" rx="12" fill="#1a1a19"/>
+<text x="24.0" y="38" font-size="20" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">How it fits together</text>
+<text x="24.0" y="62" font-size="14.0" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">Prepare the abstracts once, answer each question in stages, and measure each stage.</text>
+<rect x="16" y="82" width="788.0" height="158" rx="10" fill="#242423" stroke="none"/>
+<text x="36.0" y="107" font-size="14" font-weight="600" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">1  Prepare once</text>
+<rect x="16" y="256" width="788.0" height="158" rx="10" fill="#242423" stroke="none"/>
+<text x="36.0" y="281" font-size="14" font-weight="600" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">2  Answer each question</text>
+<rect x="16" y="430" width="788.0" height="158" rx="10" fill="#242423" stroke="none"/>
+<text x="36.0" y="455" font-size="14" font-weight="600" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">3  Measure each stage</text>
+<rect x="36" y="124" width="170.0" height="104" rx="8" fill="#2e2e2c" stroke="#55554f"/>
+<text x="48.0" y="149" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">PubMedQA</text>
+<text x="48.0" y="170" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">62,249 abstracts,</text>
+<text x="48.0" y="187" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">split by section</text>
+<text x="48.0" y="204" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">into 207,664 chunks</text>
+<rect x="228" y="124" width="170.0" height="104" rx="8" fill="#2e2e2c" stroke="#55554f"/>
+<text x="240.0" y="149" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">Qdrant</text>
+<text x="240.0" y="170" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">stores each chunk as</text>
+<text x="240.0" y="187" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">words (BM25) and as</text>
+<text x="240.0" y="204" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">meaning (dense)</text>
+<rect x="36" y="298" width="170.0" height="104" rx="8" fill="#2e2e2c" stroke="#55554f"/>
+<text x="48.0" y="323" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">Question</text>
+<text x="48.0" y="344" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">can first be rewritten</text>
+<text x="48.0" y="361" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">by the model</text>
+<text x="48.0" y="378" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">(tested separately)</text>
+<rect x="228" y="298" width="170.0" height="104" rx="8" fill="#1d3350" stroke="#3987e5"/>
+<text x="240.0" y="323" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">Hybrid search</text>
+<text x="240.0" y="344" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">searches both ways</text>
+<text x="240.0" y="361" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">and combines the</text>
+<text x="240.0" y="378" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">two result lists</text>
+<rect x="420" y="298" width="170.0" height="104" rx="8" fill="#1d3350" stroke="#3987e5"/>
+<text x="432.0" y="323" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">Reranker</text>
+<text x="432.0" y="344" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">MedCPT reads the</text>
+<text x="432.0" y="361" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">question with each of</text>
+<text x="432.0" y="378" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">the top 20 abstracts</text>
+<rect x="612" y="298" width="170.0" height="104" rx="8" fill="#1d3350" stroke="#3987e5"/>
+<text x="624.0" y="323" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">Language model</text>
+<text x="624.0" y="344" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">reads the top 3, answers</text>
+<text x="624.0" y="361" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">yes, no or maybe, and</text>
+<text x="624.0" y="378" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">is asked to cite them</text>
+<rect x="228" y="472" width="362.0" height="104" rx="8" fill="#2e2e2c" stroke="#55554f"/>
+<text x="240.0" y="497" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">Search scores</text>
+<text x="240.0" y="518" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">Is the right abstract near the top? Recall, MRR and</text>
+<text x="240.0" y="535" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">nDCG, with tests of whether a difference could be</text>
+<text x="240.0" y="552" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">chance, and the time each stage takes</text>
+<rect x="612" y="472" width="170.0" height="104" rx="8" fill="#2e2e2c" stroke="#55554f"/>
+<text x="624.0" y="497" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">Answer scores</text>
+<text x="624.0" y="518" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">accuracy against the</text>
+<text x="624.0" y="535" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">experts&#x27; labels, and</text>
+<text x="624.0" y="552" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">RAGAS scores</text>
+<line x1="208.0" y1="176" x2="226.0" y2="176" stroke="#c3c2b7" stroke-width="2" stroke-linecap="round"/>
+<path d="M226 176L218 171L218 181z" fill="#c3c2b7"/>
+<line x1="208.0" y1="350" x2="226.0" y2="350" stroke="#c3c2b7" stroke-width="2" stroke-linecap="round"/>
+<path d="M226 350L218 345L218 355z" fill="#c3c2b7"/>
+<line x1="400.0" y1="350" x2="418.0" y2="350" stroke="#c3c2b7" stroke-width="2" stroke-linecap="round"/>
+<path d="M418 350L410 345L410 355z" fill="#c3c2b7"/>
+<line x1="592.0" y1="350" x2="610.0" y2="350" stroke="#c3c2b7" stroke-width="2" stroke-linecap="round"/>
+<path d="M610 350L602 345L602 355z" fill="#c3c2b7"/>
+<line x1="313.0" y1="230" x2="313.0" y2="296" stroke="#c3c2b7" stroke-width="2" stroke-linecap="round"/>
+<path d="M313 296L308 288L318 288z" fill="#c3c2b7"/>
+<line x1="313.0" y1="404" x2="313.0" y2="470" stroke="#c3c2b7" stroke-width="2" stroke-linecap="round"/>
+<path d="M313 470L308 462L318 462z" fill="#c3c2b7"/>
+<line x1="505.0" y1="404" x2="505.0" y2="470" stroke="#c3c2b7" stroke-width="2" stroke-linecap="round"/>
+<path d="M505 470L500 462L510 462z" fill="#c3c2b7"/>
+<line x1="697.0" y1="404" x2="697.0" y2="470" stroke="#c3c2b7" stroke-width="2" stroke-linecap="round"/>
+<path d="M697 470L692 462L702 462z" fill="#c3c2b7"/>
+<text x="424.0" y="158" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">1,000 questions have an expert&#x27;s label. For each</text>
+<text x="424.0" y="176" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">one, exactly one abstract counts as right: the</text>
+<text x="424.0" y="194" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">one from its own article. Others may be relevant</text>
+<text x="424.0" y="212" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">too, but they count as wrong.</text>
+<text x="36.0" y="510" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">Search and answers are</text>
+<text x="36.0" y="528" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">scored separately</text>
+<text x="24.0" y="608" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">Optional: an API that runs these stages, and Langfuse tracing.</text>
+</svg>

@@ -104,6 +104,34 @@ def compare_ragas(base: Path, new: Path, n_boot: int = 200_000, seed: int = 0) -
     return out
 
 
+def seed_checks(
+    pairs: list[tuple[Path, Path]], n_boot: int = 200_000, seeds: tuple[int, ...] = tuple(range(10))
+) -> dict:
+    """The 95% interval of every RAGAS difference, for each random seed. An interval that's close
+    to zero can exclude it with one seed and include it with another."""
+    checks = []
+    for base, new in pairs:
+        runs = [compare_ragas(base, new, n_boot, seed) for seed in seeds]
+        for metric in RAGAS_METRICS:
+            intervals = [run[metric]["ci95"] for run in runs]
+            checks.append(
+                {
+                    "new": new.stem,
+                    "base": base.stem,
+                    "metric": metric,
+                    "ci95_by_seed": intervals,
+                    "seeds_excluding_zero": sum(lo > 0 or hi < 0 for lo, hi in intervals),
+                }
+            )
+    return {
+        "what": "Every RAGAS difference, with its 95% interval for each random seed of the paired "
+        "bootstrap (clinical_rag.significance.compare_ragas).",
+        "n_boot": n_boot,
+        "seeds": list(seeds),
+        "checks": checks,
+    }
+
+
 def holm(p_values: list[float]) -> list[float]:
     """Holm-Bonferroni adjusted p-values (step-down, monotone), in the input order."""
     order = sorted(range(len(p_values)), key=lambda i: p_values[i])
@@ -134,7 +162,7 @@ def holm_family(paths: list[Path]) -> list[dict]:
 def main(argv: list[str] | None = None) -> None:
     """`significance <base> <new>...` compares runs; `significance holm <files>...` adjusts a family
     of saved comparisons for multiple testing; `significance ragas <base> <new>...` compares
-    RAGAS runs."""
+    RAGAS runs, and `significance seeds <base> <new>...` does so with ten random seeds."""
     import sys
 
     argv = sys.argv[1:] if argv is None else argv
@@ -144,12 +172,15 @@ def main(argv: list[str] | None = None) -> None:
         ap.add_argument("--out", type=Path)
         args = ap.parse_args(argv[1:])
         results = holm_family(args.files)
-    elif argv and argv[0] == "ragas":
+    elif argv and argv[0] in ("ragas", "seeds"):
         ap.add_argument("base", type=Path)
         ap.add_argument("new", nargs="+", type=Path)
         ap.add_argument("--out", type=Path)
         args = ap.parse_args(argv[1:])
-        results = [compare_ragas(args.base, n) for n in args.new]
+        if argv[0] == "ragas":
+            results = [compare_ragas(args.base, n) for n in args.new]
+        else:
+            results = seed_checks([(args.base, n) for n in args.new])
     else:
         ap.add_argument("base", type=Path)
         ap.add_argument("new", nargs="+", type=Path)
