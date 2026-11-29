@@ -1,0 +1,9 @@
+[
+  {
+    "base": "m3_retrieval_mac_hybrid_dbsf+rerank_parent",
+    "new": "m3_retrieval_mac_hybrid_dbsf+rerank_parent@rewrite",
+    "recall@1_diff": -0.025,
+    "p_value": 0.0008023308868949641,
+    "p_holm": 0.0008023308868949641
+  }
+]

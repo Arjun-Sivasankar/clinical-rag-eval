@@ -1,0 +1,636 @@
+{
+ "meta": {
+  "what": "Query rewriting for the first 100 questions, sent four times to one freshly started server (without and with the stop string, then both again), compared with the two full runs.",
+  "model": "mlx-community/Qwen3-1.7B-bf16",
+  "model_revision": "9cd6692855d3e06772228e9a962b2606359b2d24",
+  "backend": "mlx-lm 0.32.2, mlx 0.32.5",
+  "hardware": "Mac mini M4 16 GB, MLX bf16",
+  "temperature": 0.0,
+  "date": "2026-11-29"
+ },
+ "summary": {
+  "questions": 100,
+  "left_out_because_a_reply_ran_on": 4,
+  "compared": 96,
+  "differ_from_first_run": {
+   "fresh_no_stop_1": 0,
+   "fresh_stop_1": 0,
+   "fresh_no_stop_2": 0,
+   "fresh_stop_2": 0
+  },
+  "differ_from_published_run": {
+   "fresh_no_stop_1": 14,
+   "fresh_stop_1": 14,
+   "fresh_no_stop_2": 14,
+   "fresh_stop_2": 14
+  },
+  "all_1000_first_vs_published": {
+   "different": 144,
+   "ran_on_in_first": 11,
+   "different_not_counting_those": 133
+  },
+  "published_queries_without_spaces": 8
+ },
+ "queries": {
+  "21645374": {
+   "fresh_no_stop_1": "mitochondria lace plant leaves programmed cell death remodelling",
+   "fresh_stop_1": "mitochondria lace plant leaves programmed cell death remodelling",
+   "fresh_no_stop_2": "mitochondria lace plant leaves programmed cell death remodelling",
+   "fresh_stop_2": "mitochondria lace plant leaves programmed cell death remodelling"
+  },
+  "16418930": {
+   "fresh_no_stop_1": "landolt c snellen e acuity strabismus amblyopia differences",
+   "fresh_stop_1": "landolt c snellen e acuity strabismus amblyopia differences",
+   "fresh_no_stop_2": "landolt c snellen e acuity strabismus amblyopia differences",
+   "fresh_stop_2": "landolt c snellen e acuity strabismus amblyopia differences"
+  },
+  "9488747": {
+   "fresh_no_stop_1": "syncope during bathing in infants water-induced urticaria",
+   "fresh_stop_1": "syncope during bathing in infants water-induced urticaria",
+   "fresh_no_stop_2": "syncope during bathing in infants water-induced urticaria",
+   "fresh_stop_2": "syncope during bathing in infants water-induced urticaria"
+  },
+  "17208539": {
+   "fresh_no_stop_1": "transanal pull-through vs transabdominal pull-through long-term results",
+   "fresh_stop_1": "transanal pull-through vs transabdominal pull-through long-term results",
+   "fresh_no_stop_2": "transanal pull-through vs transabdominal pull-through long-term results",
+   "fresh_stop_2": "transanal pull-through vs transabdominal pull-through long-term results"
+  },
+  "10808977": {
+   "fresh_no_stop_1": "Tailored interventions increase mammography use among HMO women",
+   "fresh_stop_1": "Tailored interventions increase mammography use among HMO women",
+   "fresh_no_stop_2": "Tailored interventions increase mammography use among HMO women",
+   "fresh_stop_2": "Tailored interventions increase mammography use among HMO women"
+  },
+  "23831910": {
+   "fresh_no_stop_1": "double balloon enteroscopy efficacy safety community setting",
+   "fresh_stop_1": "double balloon enteroscopy efficacy safety community setting",
+   "fresh_no_stop_2": "double balloon enteroscopy efficacy safety community setting",
+   "fresh_stop_2": "double balloon enteroscopy efficacy safety community setting"
+  },
+  "26037986": {
+   "fresh_no_stop_1": "30day mortality 1year mortality emergency general surgery laparotomies mortality improvement",
+   "fresh_stop_1": "30day mortality 1year mortality emergency general surgery laparotomies mortality improvement",
+   "fresh_no_stop_2": "30day mortality 1year mortality emergency general surgery laparotomies mortality improvement",
+   "fresh_stop_2": "30day mortality 1year mortality emergency general surgery laparotomies mortality improvement"
+  },
+  "26852225": {
+   "fresh_no_stop_1": "adjustment reporting heterogeneity sleep disorders necessity",
+   "fresh_stop_1": "adjustment reporting heterogeneity sleep disorders necessity",
+   "fresh_no_stop_2": "adjustment reporting heterogeneity sleep disorders necessity",
+   "fresh_stop_2": "adjustment reporting heterogeneity sleep disorders necessity"
+  },
+  "17113061": {
+   "fresh_no_stop_1": "HDL-C mutations carotid intima-media thickness increased",
+   "fresh_stop_1": "HDL-C mutations carotid intima-media thickness increased",
+   "fresh_no_stop_2": "HDL-C mutations carotid intima-media thickness increased",
+   "fresh_stop_2": "HDL-C mutations carotid intima-media thickness increased"
+  },
+  "10966337": {
+   "fresh_no_stop_1": "23hr ward effectiveness children's hospital general academic effective",
+   "fresh_stop_1": "23hr ward effectiveness children's hospital general academic effective",
+   "fresh_no_stop_2": "23hr ward effectiveness children's hospital general academic effective",
+   "fresh_stop_2": "23hr ward effectiveness children's hospital general academic effective"
+  },
+  "25432938": {
+   "fresh_no_stop_1": "Chile traffic law police enforcement reform",
+   "fresh_stop_1": "Chile traffic law police enforcement reform",
+   "fresh_no_stop_2": "Chile traffic law police enforcement reform",
+   "fresh_stop_2": "Chile traffic law police enforcement reform"
+  },
+  "18847643": {
+   "fresh_no_stop_1": "Therapeutic anticoagulation trauma safety",
+   "fresh_stop_1": "Therapeutic anticoagulation trauma safety",
+   "fresh_no_stop_2": "Therapeutic anticoagulation trauma safety",
+   "fresh_stop_2": "Therapeutic anticoagulation trauma safety"
+  },
+  "18239988": {
+   "fresh_no_stop_1": "Nonalcoholic steatohepatitis differentiating from alcoholic steatohepatitis routine markers useful",
+   "fresh_stop_1": "Nonalcoholic steatohepatitis differentiating from alcoholic steatohepatitis routine markers useful",
+   "fresh_no_stop_2": "Nonalcoholic steatohepatitis differentiating from alcoholic steatohepatitis routine markers useful",
+   "fresh_stop_2": "Nonalcoholic steatohepatitis differentiating from alcoholic steatohepatitis routine markers useful"
+  },
+  "25957366": {
+   "fresh_no_stop_1": "Primary care providers family history patient risk prompting<|endoftext|>You can use the following keyword search query for PubMed:",
+   "fresh_stop_1": "Primary care providers family history patient risk prompting",
+   "fresh_no_stop_2": "Primary care providers family history patient risk prompting<|endoftext|>You can use the following keyword search query for PubMed:",
+   "fresh_stop_2": "Primary care providers family history patient risk prompting"
+  },
+  "24866606": {
+   "fresh_no_stop_1": "Emergency ultrasound fellowship programs impact residents' ultrasound education",
+   "fresh_stop_1": "Emergency ultrasound fellowship programs impact residents' ultrasound education",
+   "fresh_no_stop_2": "Emergency ultrasound fellowship programs impact residents' ultrasound education",
+   "fresh_stop_2": "Emergency ultrasound fellowship programs impact residents' ultrasound education"
+  },
+  "26578404": {
+   "fresh_no_stop_1": "Palliative care opioid therapy breathlessness patient-controlled therapy",
+   "fresh_stop_1": "Palliative care opioid therapy breathlessness patient-controlled therapy",
+   "fresh_no_stop_2": "Palliative care opioid therapy breathlessness patient-controlled therapy",
+   "fresh_stop_2": "Palliative care opioid therapy breathlessness patient-controlled therapy"
+  },
+  "11729377": {
+   "fresh_no_stop_1": "living related liver transpl trans in children",
+   "fresh_stop_1": "living related liver transpl trans in children",
+   "fresh_no_stop_2": "living related liver transpl trans in children",
+   "fresh_stop_2": "living related liver transpl trans in children"
+  },
+  "17096624": {
+   "fresh_no_stop_1": "unvaccinated seniors knowledge attitudes patterns",
+   "fresh_stop_1": "unvaccinated seniors knowledge attitudes patterns",
+   "fresh_no_stop_2": "unvaccinated seniors knowledge attitudes patterns",
+   "fresh_stop_2": "unvaccinated seniors knowledge attitudes patterns"
+  },
+  "22694248": {
+   "fresh_no_stop_1": "retroperitoneoscopic nephrectomy model teaching practice",
+   "fresh_stop_1": "retroperitoneoscopic nephrectomy model teaching practice",
+   "fresh_no_stop_2": "retroperitoneoscopic nephrectomy model teaching practice",
+   "fresh_stop_2": "retroperitoneoscopic nephrectomy model teaching practice"
+  },
+  "22990761": {
+   "fresh_no_stop_1": "cardiovascular risk rural adult west african resting heart rate relevant",
+   "fresh_stop_1": "cardiovascular risk rural adult west african resting heart rate relevant",
+   "fresh_no_stop_2": "cardiovascular risk rural adult west african resting heart rate relevant",
+   "fresh_stop_2": "cardiovascular risk rural adult west african resting heart rate relevant"
+  },
+  "19394934": {
+   "fresh_no_stop_1": "IsraeliHospitalTerrorismPreparednessSurgeCapacityInjurySeverityDistribution",
+   "fresh_stop_1": "IsraeliHospitalTerrorismPreparednessSurgeCapacityInjurySeverityDistribution",
+   "fresh_no_stop_2": "IsraeliHospitalTerrorismPreparednessSurgeCapacityInjurySeverityDistribution",
+   "fresh_stop_2": "IsraeliHospitalTerrorismPreparednessSurgeCapacityInjurySeverityDistribution"
+  },
+  "11481599": {
+   "fresh_no_stop_1": "acute respiratory distress syndrome children malignancy prognosis prediction",
+   "fresh_stop_1": "acute respiratory distress syndrome children malignancy prognosis prediction",
+   "fresh_no_stop_2": "acute respiratory distress syndrome children malignancy prognosis prediction",
+   "fresh_stop_2": "acute respiratory distress syndrome children malignancy prognosis prediction"
+  },
+  "21669959": {
+   "fresh_no_stop_1": "secondhand smoke risk infants NICU discharge health disparities disparities<|endoftext|>You are an AI assistant that is trained to provide helpful and accurate information. However, I must emphasize that I cannot provide medical advice. If you have any health-related questions, please consult with a qualified healthcare professional.",
+   "fresh_stop_1": "secondhand smoke risk infants NICU discharge health disparities disparities",
+   "fresh_no_stop_2": "secondhand smoke risk infants NICU discharge health disparities disparities<|endoftext|>You are an AI assistant that is trained to provide helpful and accurate information. However, I must emphasize that I cannot provide medical advice. If you have any health-related questions, please consult with a qualified healthcare professional.",
+   "fresh_stop_2": "secondhand smoke risk infants NICU discharge health disparities disparities"
+  },
+  "23806388": {
+   "fresh_no_stop_1": "nomograms BCR prostate cancer outcomes clinical relevance",
+   "fresh_stop_1": "nomograms BCR prostate cancer outcomes clinical relevance",
+   "fresh_no_stop_2": "nomograms BCR prostate cancer outcomes clinical relevance",
+   "fresh_stop_2": "nomograms BCR prostate cancer outcomes clinical relevance"
+  },
+  "17919952": {
+   "fresh_no_stop_1": "mechanical dysfunction chronic oro-facial pain somatisation reports related",
+   "fresh_stop_1": "mechanical dysfunction chronic oro-facial pain somatisation reports related",
+   "fresh_no_stop_2": "mechanical dysfunction chronic oro-facial pain somatisation reports related",
+   "fresh_stop_2": "mechanical dysfunction chronic oro-facial pain somatisation reports related"
+  },
+  "10966943": {
+   "fresh_no_stop_1": "amblyopia visual loss permanent",
+   "fresh_stop_1": "amblyopia visual loss permanent",
+   "fresh_no_stop_2": "amblyopia visual loss permanent",
+   "fresh_stop_2": "amblyopia visual loss permanent"
+  },
+  "23690198": {
+   "fresh_no_stop_1": "Epidural analgesia labor effective standard reachable all women",
+   "fresh_stop_1": "Epidural analgesia labor effective standard reachable all women",
+   "fresh_no_stop_2": "Epidural analgesia labor effective standard reachable all women",
+   "fresh_stop_2": "Epidural analgesia labor effective standard reachable all women"
+  },
+  "17940352": {
+   "fresh_no_stop_1": "HER2 immunoreactivity prognostic urothelial carcinoma adjuvant M-VEC chemotherapy",
+   "fresh_stop_1": "HER2 immunoreactivity prognostic urothelial carcinoma adjuvant M-VEC chemotherapy",
+   "fresh_no_stop_2": "HER2 immunoreactivity prognostic urothelial carcinoma adjuvant M-VEC chemotherapy",
+   "fresh_stop_2": "HER2 immunoreactivity prognostic urothelial carcinoma adjuvant M-VEC chemotherapy"
+  },
+  "20537205": {
+   "fresh_no_stop_1": "Halofantrine ototoxic",
+   "fresh_stop_1": "Halofantrine ototoxic",
+   "fresh_no_stop_2": "Halofantrine ototoxic",
+   "fresh_stop_2": "Halofantrine ototoxic"
+  },
+  "28707539": {
+   "fresh_no_stop_1": "Visceral adipose tissue volume measurement at single level",
+   "fresh_stop_1": "Visceral adipose tissue volume measurement at single level",
+   "fresh_no_stop_2": "Visceral adipose tissue volume measurement at single level",
+   "fresh_stop_2": "Visceral adipose tissue volume measurement at single level"
+  },
+  "7482275": {
+   "fresh_no_stop_1": "Necrotizing fasciitis hyperbaric oxygenation therapy",
+   "fresh_stop_1": "Necrotizing fasciitis hyperbaric oxygenation therapy",
+   "fresh_no_stop_2": "Necrotizing fasciitis hyperbaric oxygenation therapy",
+   "fresh_stop_2": "Necrotizing fasciitis hyperbaric oxygenation therapy"
+  },
+  "24183388": {
+   "fresh_no_stop_1": "Hawkins sign predict necrosis astragalus fractures necrosis prediction",
+   "fresh_stop_1": "Hawkins sign predict necrosis astragalus fractures necrosis prediction",
+   "fresh_no_stop_2": "Hawkins sign predict necrosis astragalus fractures necrosis prediction",
+   "fresh_stop_2": "Hawkins sign predict necrosis astragalus fractures necrosis prediction"
+  },
+  "9645785": {
+   "fresh_no_stop_1": "Mandatory general surgery rotation necessary surgical clerkship",
+   "fresh_stop_1": "Mandatory general surgery rotation necessary surgical clerkship",
+   "fresh_no_stop_2": "Mandatory general surgery rotation necessary surgical clerkship",
+   "fresh_stop_2": "Mandatory general surgery rotation necessary surgical clerkship"
+  },
+  "26298839": {
+   "fresh_no_stop_1": "Acupuncture efficacy phonotraumatic vocal pathologies",
+   "fresh_stop_1": "Acupuncture efficacy phonotraumatic vocal pathologies",
+   "fresh_no_stop_2": "Acupuncture efficacy phonotraumatic vocal pathologies",
+   "fresh_stop_2": "Acupuncture efficacy phonotraumatic vocal pathologies"
+  },
+  "24153338": {
+   "fresh_no_stop_1": "aneurysm repair elderly patients subarachnoid hemorrhage justification",
+   "fresh_stop_1": "aneurysm repair elderly patients subarachnoid hemorrhage justification",
+   "fresh_no_stop_2": "aneurysm repair elderly patients subarachnoid hemorrhage justification",
+   "fresh_stop_2": "aneurysm repair elderly patients subarachnoid hemorrhage justification"
+  },
+  "18534072": {
+   "fresh_no_stop_1": "gen prac characteristics IT uptake primary care innovation",
+   "fresh_stop_1": "gen prac characteristics IT uptake primary care innovation",
+   "fresh_no_stop_2": "gen prac characteristics IT uptake primary care innovation",
+   "fresh_stop_2": "gen prac characteristics IT uptake primary care innovation"
+  },
+  "8847047": {
+   "fresh_no_stop_1": "well differentiated hepatocellular carcinoma prognosis clinical early",
+   "fresh_stop_1": "well differentiated hepatocellular carcinoma prognosis clinical early",
+   "fresh_no_stop_2": "well differentiated hepatocellular carcinoma prognosis clinical early",
+   "fresh_stop_2": "well differentiated hepatocellular carcinoma prognosis clinical early"
+  },
+  "10575390": {
+   "fresh_no_stop_1": "Papanicolaou smears follow-up adherence recommendations patient",
+   "fresh_stop_1": "Papanicolaou smears follow-up adherence recommendations patient",
+   "fresh_no_stop_2": "Papanicolaou smears follow-up adherence recommendations patient",
+   "fresh_stop_2": "Papanicolaou smears follow-up adherence recommendations patient"
+  },
+  "20084845": {
+   "fresh_no_stop_1": "Biomolecular allergen identification aerobiological monitoring pollen detection",
+   "fresh_stop_1": "Biomolecular allergen identification aerobiological monitoring pollen detection",
+   "fresh_no_stop_2": "Biomolecular allergen identification aerobiological monitoring pollen detection",
+   "fresh_stop_2": "Biomolecular allergen identification aerobiological monitoring pollen detection"
+  },
+  "15703931": {
+   "fresh_no_stop_1": "diabetes mellitus FDG-PET cervical cancer efficacy",
+   "fresh_stop_1": "diabetes mellitus FDG-PET cervical cancer efficacy",
+   "fresh_no_stop_2": "diabetes mellitus FDG-PET cervical cancer efficacy",
+   "fresh_stop_2": "diabetes mellitus FDG-PET cervical cancer efficacy"
+  },
+  "18269157": {
+   "fresh_no_stop_1": "cornea biomechanics wound healing excimer laser surface ablation subBowman's keratomileusis",
+   "fresh_stop_1": "cornea biomechanics wound healing excimer laser surface ablation subBowman's keratomileusis",
+   "fresh_no_stop_2": "cornea biomechanics wound healing excimer laser surface ablation subBowman's keratomileusis",
+   "fresh_stop_2": "cornea biomechanics wound healing excimer laser surface ablation subBowman's keratomileusis"
+  },
+  "25489696": {
+   "fresh_no_stop_1": "radiotherapy primary rectal cancer prognosis pelvic exenteration recurrent rectal cancer",
+   "fresh_stop_1": "radiotherapy primary rectal cancer prognosis pelvic exenteration recurrent rectal cancer",
+   "fresh_no_stop_2": "radiotherapy primary rectal cancer prognosis pelvic exenteration recurrent rectal cancer",
+   "fresh_stop_2": "radiotherapy primary rectal cancer prognosis pelvic exenteration recurrent rectal cancer"
+  },
+  "14599616": {
+   "fresh_no_stop_1": "surgeon detect early lymphedema reliably",
+   "fresh_stop_1": "surgeon detect early lymphedema reliably",
+   "fresh_no_stop_2": "surgeon detect early lymphedema reliably",
+   "fresh_stop_2": "surgeon detect early lymphedema reliably"
+  },
+  "22537902": {
+   "fresh_no_stop_1": "Colorectal cancer liver metastases global management same centre results",
+   "fresh_stop_1": "Colorectal cancer liver metastases global management same centre results",
+   "fresh_no_stop_2": "Colorectal cancer liver metastases global management same centre results",
+   "fresh_stop_2": "Colorectal cancer liver metastases global management same centre results"
+  },
+  "19054501": {
+   "fresh_no_stop_1": "motion perception deficit schizophrenia eye-tracking abnormality",
+   "fresh_stop_1": "motion perception deficit schizophrenia eye-tracking abnormality",
+   "fresh_no_stop_2": "motion perception deficit schizophrenia eye-tracking abnormality",
+   "fresh_stop_2": "motion perception deficit schizophrenia eye-tracking abnormality"
+  },
+  "16432652": {
+   "fresh_no_stop_1": "Transgastric endoscopic splenectomy possible",
+   "fresh_stop_1": "Transgastric endoscopic splenectomy possible",
+   "fresh_no_stop_2": "Transgastric endoscopic splenectomy possible",
+   "fresh_stop_2": "Transgastric endoscopic splenectomy possible"
+  },
+  "19504993": {
+   "fresh_no_stop_1": "fourniers gangrene danger<|endoftext|>You are a helpful assistant, but I cannot provide medical advice. Please consult a healthcare professional for medical concerns.",
+   "fresh_stop_1": "fourniers gangrene danger",
+   "fresh_no_stop_2": "fourniers gangrene danger<|endoftext|>You are a helpful assistant, but I cannot provide medical advice. Please consult a healthcare professional for medical concerns.",
+   "fresh_stop_2": "fourniers gangrene danger"
+  },
+  "20571467": {
+   "fresh_no_stop_1": "Kidney transplants elderly donors young recipients appropriate",
+   "fresh_stop_1": "Kidney transplants elderly donors young recipients appropriate",
+   "fresh_no_stop_2": "Kidney transplants elderly donors young recipients appropriate",
+   "fresh_stop_2": "Kidney transplants elderly donors young recipients appropriate"
+  },
+  "24237112": {
+   "fresh_no_stop_1": "florida Medicaid provider networks lower expenditures HMOs primary care case management",
+   "fresh_stop_1": "florida Medicaid provider networks lower expenditures HMOs primary care case management",
+   "fresh_no_stop_2": "florida Medicaid provider networks lower expenditures HMOs primary care case management",
+   "fresh_stop_2": "florida Medicaid provider networks lower expenditures HMOs primary care case management"
+  },
+  "21402341": {
+   "fresh_no_stop_1": "carotid stenosis assessment before CABG is always necessary",
+   "fresh_stop_1": "carotid stenosis assessment before CABG is always necessary",
+   "fresh_no_stop_2": "carotid stenosis assessment before CABG is always necessary",
+   "fresh_stop_2": "carotid stenosis assessment before CABG is always necessary"
+  },
+  "20082356": {
+   "fresh_no_stop_1": "T4 mesocolon invasion staging gastric cancer",
+   "fresh_stop_1": "T4 mesocolon invasion staging gastric cancer",
+   "fresh_no_stop_2": "T4 mesocolon invasion staging gastric cancer",
+   "fresh_stop_2": "T4 mesocolon invasion staging gastric cancer"
+  },
+  "26606599": {
+   "fresh_no_stop_1": "Heterotopic ossification surrogate injury severity acetabulum fractures surrogates",
+   "fresh_stop_1": "Heterotopic ossification surrogate injury severity acetabulum fractures surrogates",
+   "fresh_no_stop_2": "Heterotopic ossification surrogate injury severity acetabulum fractures surrogates",
+   "fresh_stop_2": "Heterotopic ossification surrogate injury severity acetabulum fractures surrogates"
+  },
+  "11340218": {
+   "fresh_no_stop_1": "statins improve clinical outcome after stroke",
+   "fresh_stop_1": "statins improve clinical outcome after stroke",
+   "fresh_no_stop_2": "statins improve clinical outcome after stroke",
+   "fresh_stop_2": "statins improve clinical outcome after stroke"
+  },
+  "25481573": {
+   "fresh_no_stop_1": "Antenatal intervention info sheets recruitment participation processing fluency content presentation",
+   "fresh_stop_1": "Antenatal intervention info sheets recruitment participation processing fluency content presentation",
+   "fresh_no_stop_2": "Antenatal intervention info sheets recruitment participation processing fluency content presentation",
+   "fresh_stop_2": "Antenatal intervention info sheets recruitment participation processing fluency content presentation"
+  },
+  "25277731": {
+   "fresh_no_stop_1": "sternal fracture growing children rare overlooked",
+   "fresh_stop_1": "sternal fracture growing children rare overlooked",
+   "fresh_no_stop_2": "sternal fracture growing children rare overlooked",
+   "fresh_stop_2": "sternal fracture growing children rare overlooked"
+  },
+  "25475395": {
+   "fresh_no_stop_1": "androgens sexual desire women correlation",
+   "fresh_stop_1": "androgens sexual desire women correlation",
+   "fresh_no_stop_2": "androgens sexual desire women correlation",
+   "fresh_stop_2": "androgens sexual desire women correlation"
+  },
+  "23177368": {
+   "fresh_no_stop_1": "immediate breast reconstruction adjuvant chemotherapy compromise delivery",
+   "fresh_stop_1": "immediate breast reconstruction adjuvant chemotherapy compromise delivery",
+   "fresh_no_stop_2": "immediate breast reconstruction adjuvant chemotherapy compromise delivery",
+   "fresh_stop_2": "immediate breast reconstruction adjuvant chemotherapy compromise delivery"
+  },
+  "17179167": {
+   "fresh_no_stop_1": "Human papillomavirus pterygium risk factor",
+   "fresh_stop_1": "Human papillomavirus pterygium risk factor",
+   "fresh_no_stop_2": "Human papillomavirus pterygium risk factor",
+   "fresh_stop_2": "Human papillomavirus pterygium risk factor"
+  },
+  "14612308": {
+   "fresh_no_stop_1": "PRISM predict PICU stay",
+   "fresh_stop_1": "PRISM predict PICU stay",
+   "fresh_no_stop_2": "PRISM predict PICU stay",
+   "fresh_stop_2": "PRISM predict PICU stay"
+  },
+  "27491658": {
+   "fresh_no_stop_1": "predilatation omitted transcatheter aortic valve implantation",
+   "fresh_stop_1": "predilatation omitted transcatheter aortic valve implantation",
+   "fresh_no_stop_2": "predilatation omitted transcatheter aortic valve implantation",
+   "fresh_stop_2": "predilatation omitted transcatheter aortic valve implantation"
+  },
+  "19822586": {
+   "fresh_no_stop_1": "autoerotic asphyxiation lethal outcome secret pleasure",
+   "fresh_stop_1": "autoerotic asphyxiation lethal outcome secret pleasure",
+   "fresh_no_stop_2": "autoerotic asphyxiation lethal outcome secret pleasure",
+   "fresh_stop_2": "autoerotic asphyxiation lethal outcome secret pleasure"
+  },
+  "27643961": {
+   "fresh_no_stop_1": "major depression alcohol use disorder adolescence comorbidity outcomes depression poorer",
+   "fresh_stop_1": "major depression alcohol use disorder adolescence comorbidity outcomes depression poorer",
+   "fresh_no_stop_2": "major depression alcohol use disorder adolescence comorbidity outcomes depression poorer",
+   "fresh_stop_2": "major depression alcohol use disorder adolescence comorbidity outcomes depression poorer"
+  },
+  "23539689": {
+   "fresh_no_stop_1": "Cold prep use young children FDA warnings concerns",
+   "fresh_stop_1": "Cold prep use young children FDA warnings concerns",
+   "fresh_no_stop_2": "Cold prep use young children FDA warnings concerns",
+   "fresh_stop_2": "Cold prep use young children FDA warnings concerns"
+  },
+  "22453060": {
+   "fresh_no_stop_1": "Laryngeal Mask Supreme® 4 diagram manual laypersons operate",
+   "fresh_stop_1": "Laryngeal Mask Supreme® 4 diagram manual laypersons operate",
+   "fresh_no_stop_2": "Laryngeal Mask Supreme® 4 diagram manual laypersons operate",
+   "fresh_stop_2": "Laryngeal Mask Supreme® 4 diagram manual laypersons operate"
+  },
+  "22227642": {
+   "fresh_no_stop_1": "mesopic pupil size cobalt blue light slit-lamp biomicroscopy measurement",
+   "fresh_stop_1": "mesopic pupil size cobalt blue light slit-lamp biomicroscopy measurement",
+   "fresh_no_stop_2": "mesopic pupil size cobalt blue light slit-lamp biomicroscopy measurement",
+   "fresh_stop_2": "mesopic pupil size cobalt blue light slit-lamp biomicroscopy measurement"
+  },
+  "12380309": {
+   "fresh_no_stop_1": "circumcision childhood guidelines",
+   "fresh_stop_1": "circumcision childhood guidelines",
+   "fresh_no_stop_2": "circumcision childhood guidelines",
+   "fresh_stop_2": "circumcision childhood guidelines"
+  },
+  "22186742": {
+   "fresh_no_stop_1": "colonoscopy after acute diverticulitis management",
+   "fresh_stop_1": "colonoscopy after acute diverticulitis management",
+   "fresh_no_stop_2": "colonoscopy after acute diverticulitis management",
+   "fresh_stop_2": "colonoscopy after acute diverticulitis management"
+  },
+  "22188074": {
+   "fresh_no_stop_1": "instrumental activities of daily living predict dementia follow-up 1-2 years",
+   "fresh_stop_1": "instrumental activities of daily living predict dementia follow-up 1-2 years",
+   "fresh_no_stop_2": "instrumental activities of daily living predict dementia follow-up 1-2 years",
+   "fresh_stop_2": "instrumental activities of daily living predict dementia follow-up 1-2 years"
+  },
+  "27989969": {
+   "fresh_no_stop_1": "neuroendoscope use ventriculoperitoneal shunt infection incidence",
+   "fresh_stop_1": "neuroendoscope use ventriculoperitoneal shunt infection incidence",
+   "fresh_no_stop_2": "neuroendoscope use ventriculoperitoneal shunt infection incidence",
+   "fresh_stop_2": "neuroendoscope use ventriculoperitoneal shunt infection incidence"
+  },
+  "18607272": {
+   "fresh_no_stop_1": "Body perception parents children children's physicians differ<|endoftext|>You can use the following keyword search query for PubMed:",
+   "fresh_stop_1": "Body perception parents children children's physicians differ",
+   "fresh_no_stop_2": "Body perception parents children children's physicians differ<|endoftext|>You can use the following keyword search query for PubMed:",
+   "fresh_stop_2": "Body perception parents children children's physicians differ"
+  },
+  "18235194": {
+   "fresh_no_stop_1": "phonological awareness training preschool children specialized education",
+   "fresh_stop_1": "phonological awareness training preschool children specialized education",
+   "fresh_no_stop_2": "phonological awareness training preschool children specialized education",
+   "fresh_stop_2": "phonological awareness training preschool children specialized education"
+  },
+  "18049437": {
+   "fresh_no_stop_1": "streptococcal infection multiple sclerosis relationship",
+   "fresh_stop_1": "streptococcal infection multiple sclerosis relationship",
+   "fresh_no_stop_2": "streptococcal infection multiple sclerosis relationship",
+   "fresh_stop_2": "streptococcal infection multiple sclerosis relationship"
+  },
+  "15597845": {
+   "fresh_no_stop_1": "2methoxyestradiol chemotherapy ovarian cancer dosage reduction",
+   "fresh_stop_1": "2methoxyestradiol chemotherapy ovarian cancer dosage reduction",
+   "fresh_no_stop_2": "2methoxyestradiol chemotherapy ovarian cancer dosage reduction",
+   "fresh_stop_2": "2methoxyestradiol chemotherapy ovarian cancer dosage reduction"
+  },
+  "24996865": {
+   "fresh_no_stop_1": "knee revision surgery planning joint line assessment contralateral knee",
+   "fresh_stop_1": "knee revision surgery planning joint line assessment contralateral knee",
+   "fresh_no_stop_2": "knee revision surgery planning joint line assessment contralateral knee",
+   "fresh_stop_2": "knee revision surgery planning joint line assessment contralateral knee"
+  },
+  "23361217": {
+   "fresh_no_stop_1": "tibial component mechanical alignment unicompartmental knee replacement",
+   "fresh_stop_1": "tibial component mechanical alignment unicompartmental knee replacement",
+   "fresh_no_stop_2": "tibial component mechanical alignment unicompartmental knee replacement",
+   "fresh_stop_2": "tibial component mechanical alignment unicompartmental knee replacement"
+  },
+  "17489316": {
+   "fresh_no_stop_1": "tumor VEGF expression venous invasion survival pT3 RCC",
+   "fresh_stop_1": "tumor VEGF expression venous invasion survival pT3 RCC",
+   "fresh_no_stop_2": "tumor VEGF expression venous invasion survival pT3 RCC",
+   "fresh_stop_2": "tumor VEGF expression venous invasion survival pT3 RCC"
+  },
+  "14518645": {
+   "fresh_no_stop_1": "young men injury poisoning mortality prevention factors common",
+   "fresh_stop_1": "young men injury poisoning mortality prevention factors common",
+   "fresh_no_stop_2": "young men injury poisoning mortality prevention factors common",
+   "fresh_stop_2": "young men injury poisoning mortality prevention factors common"
+  },
+  "20337202": {
+   "fresh_no_stop_1": "antenatal corticosteroids continuation pregnancy rescue opportunity",
+   "fresh_stop_1": "antenatal corticosteroids continuation pregnancy rescue opportunity",
+   "fresh_no_stop_2": "antenatal corticosteroids continuation pregnancy rescue opportunity",
+   "fresh_stop_2": "antenatal corticosteroids continuation pregnancy rescue opportunity"
+  },
+  "26449554": {
+   "fresh_no_stop_1": "obesity OSA CPAP autotitrating response severity",
+   "fresh_stop_1": "obesity OSA CPAP autotitrating response severity",
+   "fresh_no_stop_2": "obesity OSA CPAP autotitrating response severity",
+   "fresh_stop_2": "obesity OSA CPAP autotitrating response severity"
+  },
+  "26215326": {
+   "fresh_no_stop_1": "preterm birth prediction subsequent pregnancy clinical presentation risk",
+   "fresh_stop_1": "preterm birth prediction subsequent pregnancy clinical presentation risk",
+   "fresh_no_stop_2": "preterm birth prediction subsequent pregnancy clinical presentation risk",
+   "fresh_stop_2": "preterm birth prediction subsequent pregnancy clinical presentation risk"
+  },
+  "29112560": {
+   "fresh_no_stop_1": "distance worth it",
+   "fresh_stop_1": "distance worth it",
+   "fresh_no_stop_2": "distance worth it",
+   "fresh_stop_2": "distance worth it"
+  },
+  "24315783": {
+   "fresh_no_stop_1": "Aripiprazole risk pathological gambling",
+   "fresh_stop_1": "Aripiprazole risk pathological gambling",
+   "fresh_no_stop_2": "Aripiprazole risk pathological gambling",
+   "fresh_stop_2": "Aripiprazole risk pathological gambling"
+  },
+  "9381529": {
+   "fresh_no_stop_1": "lysosomotropic amines cyclosporine immune suppression T-cell responses histocompatibility antigens synergy",
+   "fresh_stop_1": "lysosomotropic amines cyclosporine immune suppression T-cell responses histocompatibility antigens synergy",
+   "fresh_no_stop_2": "lysosomotropic amines cyclosporine immune suppression T-cell responses histocompatibility antigens synergy",
+   "fresh_stop_2": "lysosomotropic amines cyclosporine immune suppression T-cell responses histocompatibility antigens synergy"
+  },
+  "8985020": {
+   "fresh_no_stop_1": "chemotherapy induction nasopharyngeal carcinoma role management",
+   "fresh_stop_1": "chemotherapy induction nasopharyngeal carcinoma role management",
+   "fresh_no_stop_2": "chemotherapy induction nasopharyngeal carcinoma role management",
+   "fresh_stop_2": "chemotherapy induction nasopharyngeal carcinoma role management"
+  },
+  "26708803": {
+   "fresh_no_stop_1": "contralateral hydrocele neonatal testicular torsion treatment less more",
+   "fresh_stop_1": "contralateral hydrocele neonatal testicular torsion treatment less more",
+   "fresh_no_stop_2": "contralateral hydrocele neonatal testicular torsion treatment less more",
+   "fresh_stop_2": "contralateral hydrocele neonatal testicular torsion treatment less more"
+  },
+  "22427593": {
+   "fresh_no_stop_1": "sighted visually impaired blind pedestrians crossing decisions accuracy reliability",
+   "fresh_stop_1": "sighted visually impaired blind pedestrians crossing decisions accuracy reliability",
+   "fresh_no_stop_2": "sighted visually impaired blind pedestrians crossing decisions accuracy reliability",
+   "fresh_stop_2": "sighted visually impaired blind pedestrians crossing decisions accuracy reliability"
+  },
+  "11570976": {
+   "fresh_no_stop_1": "Crohn's disease",
+   "fresh_stop_1": "Crohn's disease",
+   "fresh_no_stop_2": "Crohn's disease",
+   "fresh_stop_2": "Crohn's disease"
+  },
+  "19757704": {
+   "fresh_no_stop_1": "Chaalia pan masala harmful health",
+   "fresh_stop_1": "Chaalia pan masala harmful health",
+   "fresh_no_stop_2": "Chaalia pan masala harmful health",
+   "fresh_stop_2": "Chaalia pan masala harmful health"
+  },
+  "27592038": {
+   "fresh_no_stop_1": "multi-modal cervical physical therapy tinnitus cervicogenic somatic tinnitus",
+   "fresh_stop_1": "multi-modal cervical physical therapy tinnitus cervicogenic somatic tinnitus",
+   "fresh_no_stop_2": "multi-modal cervical physical therapy tinnitus cervicogenic somatic tinnitus",
+   "fresh_stop_2": "multi-modal cervical physical therapy tinnitus cervicogenic somatic tinnitus"
+  },
+  "27044366": {
+   "fresh_no_stop_1": "paucigranulocytic asthma non-inflammatory sputum systemic inflammation",
+   "fresh_stop_1": "paucigranulocytic asthma non-inflammatory sputum systemic inflammation",
+   "fresh_no_stop_2": "paucigranulocytic asthma non-inflammatory sputum systemic inflammation",
+   "fresh_stop_2": "paucigranulocytic asthma non-inflammatory sputum systemic inflammation"
+  },
+  "9792366": {
+   "fresh_no_stop_1": "HIV STD control Jamaica difference",
+   "fresh_stop_1": "HIV STD control Jamaica difference",
+   "fresh_no_stop_2": "HIV STD control Jamaica difference",
+   "fresh_stop_2": "HIV STD control Jamaica difference"
+  },
+  "17562682": {
+   "fresh_no_stop_1": "Panton-Valentine leucocidin Staphylococcus aureus bacteraemia UK pathogenesis",
+   "fresh_stop_1": "Panton-Valentine leucocidin Staphylococcus aureus bacteraemia UK pathogenesis",
+   "fresh_no_stop_2": "Panton-Valentine leucocidin Staphylococcus aureus bacteraemia UK pathogenesis",
+   "fresh_stop_2": "Panton-Valentine leucocidin Staphylococcus aureus bacteraemia UK pathogenesis"
+  },
+  "15800018": {
+   "fresh_no_stop_1": "CABG mortality impaired fasting glucose",
+   "fresh_stop_1": "CABG mortality impaired fasting glucose",
+   "fresh_no_stop_2": "CABG mortality impaired fasting glucose",
+   "fresh_stop_2": "CABG mortality impaired fasting glucose"
+  },
+  "14978612": {
+   "fresh_no_stop_1": "positron emission tomography management primary rectal cancer",
+   "fresh_stop_1": "positron emission tomography management primary rectal cancer",
+   "fresh_no_stop_2": "positron emission tomography management primary rectal cancer",
+   "fresh_stop_2": "positron emission tomography management primary rectal cancer"
+  },
+  "18843057": {
+   "fresh_no_stop_1": "tidal volume manual resuscitator accurate delivery",
+   "fresh_stop_1": "tidal volume manual resuscitator accurate delivery",
+   "fresh_no_stop_2": "tidal volume manual resuscitator accurate delivery",
+   "fresh_stop_2": "tidal volume manual resuscitator accurate delivery"
+  },
+  "23076787": {
+   "fresh_no_stop_1": "Cigarette tax increases linked to retail prices",
+   "fresh_stop_1": "Cigarette tax increases linked to retail prices",
+   "fresh_no_stop_2": "Cigarette tax increases linked to retail prices",
+   "fresh_stop_2": "Cigarette tax increases linked to retail prices"
+  },
+  "9199905": {
+   "fresh_no_stop_1": "distal esophageal mucosa vertical lines esophagitis children",
+   "fresh_stop_1": "distal esophageal mucosa vertical lines esophagitis children",
+   "fresh_no_stop_2": "distal esophageal mucosa vertical lines esophagitis children",
+   "fresh_stop_2": "distal esophageal mucosa vertical lines esophagitis children"
+  },
+  "23999452": {
+   "fresh_no_stop_1": "hypoglycaemia cardiovascular risk events",
+   "fresh_stop_1": "hypoglycaemia cardiovascular risk events",
+   "fresh_no_stop_2": "hypoglycaemia cardiovascular risk events",
+   "fresh_stop_2": "hypoglycaemia cardiovascular risk events"
+  },
+  "22534881": {
+   "fresh_no_stop_1": "radiographic transition zone aganglionosis Hirschsprung's disease correlation",
+   "fresh_stop_1": "radiographic transition zone aganglionosis Hirschsprung's disease correlation",
+   "fresh_no_stop_2": "radiographic transition zone aganglionosis Hirschsprung's disease correlation",
+   "fresh_stop_2": "radiographic transition zone aganglionosis Hirschsprung's disease correlation"
+  },
+  "24785562": {
+   "fresh_no_stop_1": "dexamethasone vs prednisone pediatric asthma effectiveness",
+   "fresh_stop_1": "dexamethasone vs prednisone pediatric asthma effectiveness",
+   "fresh_no_stop_2": "dexamethasone vs prednisone pediatric asthma effectiveness",
+   "fresh_stop_2": "dexamethasone vs prednisone pediatric asthma effectiveness"
+  }
+ }
+}

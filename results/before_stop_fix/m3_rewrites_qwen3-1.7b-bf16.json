@@ -1,0 +1,27 @@
+{
+  "meta": {
+    "task": "rewrite",
+    "model": "mlx-community/Qwen3-1.7B-bf16",
+    "model_revision": "9cd6692855d3e06772228e9a962b2606359b2d24",
+    "backend": "mlx-lm 0.32.2, mlx 0.32.5",
+    "generator_hardware": "Mac mini M4 16 GB, MLX bf16",
+    "prompt_sha256": "f1f2858f99f7b881",
+    "max_tokens": 64,
+    "queries_sha256": "9cc1e5374f500ec4",
+    "finished_utc": "2026-11-29T08:20:18+00:00"
+  },
+  "summary": {
+    "n": 1000,
+    "fallbacks": 0,
+    "hit_token_limit": 1,
+    "query_words": {
+      "p50": 7.0,
+      "p95": 12.0
+    },
+    "latency_ms": {
+      "p50": 590.1427499484271,
+      "p95": 941.5877913939765
+    },
+    "most_repeated_query": 1
+  }
+}
