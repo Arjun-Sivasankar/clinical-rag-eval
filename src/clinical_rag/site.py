@@ -13,6 +13,7 @@ import math
 from pathlib import Path
 
 from .config import REPO_ROOT, get_settings
+from .hardware import describe
 from .report import by_hardware, collect
 
 REPO_URL = "https://github.com/Arjun-Sivasankar/clinical-rag-eval"
@@ -117,26 +118,47 @@ def pretty_run(name: str) -> str:
     return label
 
 
+def _run_hardware(results_dir: Path) -> dict[str, str]:
+    """Hardware label of every saved run, by run name (`<results file>_<system>`)."""
+    labels = {}
+    for path in sorted(results_dir.glob("*.json")):
+        if path.name.startswith("."):
+            continue
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and "summaries" in data:
+            for s in data["summaries"]:
+                labels[f"{path.stem}_{s['system']}"] = describe(data["meta"])
+    return labels
+
+
 def _significance(results_dir: Path) -> str:
-    items = []
+    """One table per hardware set-up; a comparison between two set-ups is labelled as such."""
+    labels = _run_hardware(results_dir)
+    groups: dict[str, list[str]] = {}
     for name in ("m1_significance_holm.json", "m2_significance_holm.json"):
         path = results_dir / name
         if not path.exists():
             continue
         for r in json.loads(path.read_text(encoding="utf-8")):
-            items.append(
+            new, base = (labels.get(r[k], "hardware not recorded") for k in ("new", "base"))
+            label = new if new == base else f"different set-ups: {new} vs {base}"
+            groups.setdefault(label, []).append(
                 f"<tr><td>{html.escape(pretty_run(r['new']))} vs "
                 f"{html.escape(pretty_run(r['base']))}</td>"
                 f"<td>{r['recall@1_diff'] * 100:+.1f}</td><td>{r['p_value']:.2g}</td>"
                 f"<td>{r['p_holm']:.2g}</td></tr>"
             )
-    if not items:
+    if not groups:
         return ""
+    tables = "".join(
+        f"<p class='muted'>Runs on: {html.escape(label)}</p>"
+        "<table><tr><th>Comparison</th><th>Recall@1 diff (points)</th>"
+        f"<th>p</th><th>Holm p</th></tr>{''.join(rows)}</table>"
+        for label, rows in groups.items()
+    )
     return (
         "<h2>Is it significant?</h2><p class='muted'>Paired exact McNemar tests on Recall@1 over "
-        "the per-query runs; Holm-adjusted within each family of comparisons.</p>"
-        "<table><tr><th>Comparison</th><th>Recall@1 diff (points)</th>"
-        f"<th>p</th><th>Holm p</th></tr>{''.join(items)}</table>"
+        "the per-query runs; Holm-adjusted within each family of comparisons.</p>" + tables
     )
 
 
@@ -164,9 +186,8 @@ def _group(rows: list[dict], hardware: str) -> str:
         " ms",
     )
     versions = ", ".join(sorted({r["qdrant"] for r in rows if r["qdrant"]}))
-    qdrant = f"; Qdrant {versions}" if versions else ""
-    return f"""<h2>Results: {html.escape(hardware.split(",")[0])}</h2>
-<p class="muted">Hardware: {html.escape(hardware + qdrant)}.</p>
+    qdrant = f'<p class="muted">Qdrant {html.escape(versions)}.</p>' if versions else ""
+    return f"""<h2>Results: {html.escape(hardware)}</h2>{qdrant}
 <h3>Retrieval quality: Recall@1</h3>
 <p class="muted">Share of the {rows[0]["n_queries"]:,} questions whose gold abstract is ranked
 first. Hover a row for its value.</p>
@@ -182,7 +203,7 @@ results file run interleaved; compare within a run.</p>
 
 def build_page(results_dir: Path) -> str:
     groups = by_hardware(collect(results_dir))
-    # The headline comes from the first set-up, which has the full ablation.
+    # The headline is the best row of the first set-up listed in ROWS.
     hardware, rows = next(iter(groups.items()))
     best = max(rows, key=lambda r: r["recall@1"])
     bm25 = next((r for r in rows if r["system"] == "bm25"), None)

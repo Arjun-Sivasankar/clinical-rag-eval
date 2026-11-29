@@ -12,7 +12,8 @@ MAC = {"chip": "Apple M4", "memory_gb": 16, "platform": "macOS-26.3"}
 def test_machine():
     assert machine(LAPTOP) == "RTX 5060 (8.0 GB), Windows-11"
     assert machine(MAC) == "Apple M4 (16 GB), macOS-26.3"
-    assert machine({"platform": "Linux"}) == "CPU only, Linux"
+    assert machine({"platform": "Linux", "cpu": "Xeon"}) == "CPU only (Xeon), Linux"
+    assert machine({"platform": "Linux"}) == "CPU only (model not recorded), Linux"
 
 
 @pytest.mark.parametrize(
@@ -21,6 +22,7 @@ def test_machine():
         # M1 and M2 files have no dense precision: fp16 on CUDA, as the code ran then
         ({"hardware": LAPTOP, "device": "cuda"}, "device cuda, fp16"),
         ({"hardware": LAPTOP, "device": "cuda", "reranker": "x"}, "device cuda, fp16"),
+        ({"hardware": LAPTOP, "device": "cuda:1"}, "device cuda:1, fp32"),
         (
             {"hardware": MAC, "device": "cpu", "dense_dtype": "fp32", "reranker": ""},
             "device cpu, fp32",

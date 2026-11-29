@@ -223,3 +223,30 @@ def test_summarise_handles_rows_with_different_stages():
     s = summarise(rows)
     assert s["empty_replies"] == 1 and s["unparsed"] == 1
     assert s["latency_ms"]["rewrite"]["p50"] == 5.0
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"generator_hardware": "RTX 5060"},
+        {"retrieval_machine": "RTX 5060 (8.0 GB), Windows-11"},
+        {"device": "mps"},
+        {"dense_dtype": "fp16"},
+        {"reranker_dtype": "fp16"},
+    ],
+)
+def test_open_run_refuses_another_set_up_and_keeps_the_rows(tmp_path, changed):
+    config = {
+        "generator_hardware": "Mac mini M4",
+        "retrieval_machine": "Apple M4 (16 GB), macOS-26.3",
+        "device": "cpu",
+        "dense_dtype": "fp32",
+        "reranker_dtype": "fp32",
+    }
+    rows = tmp_path / "run.jsonl"
+    open_run(rows, config)
+    rows.write_text('{"qid": "1"}\n')
+    with pytest.raises(SystemExit, match=next(iter(changed))):
+        open_run(rows, {**config, **changed})
+    assert rows.read_text() == '{"qid": "1"}\n'
+    assert set(open_run(rows, config)) == {"1"}

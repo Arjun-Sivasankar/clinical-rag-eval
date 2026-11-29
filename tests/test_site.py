@@ -95,9 +95,9 @@ def test_page_has_one_labelled_section_per_machine(two_machines):
     page = build_page(two_machines)
     intro, laptop, mac = page.split("<h2>Results: ")
     assert "Measured on: Test GPU" in intro
-    assert "Hardware: Test GPU" in laptop and "MiniLM" not in laptop
+    assert laptop.startswith("Test GPU") and "MiniLM" not in laptop
     mac = mac.split("<h2>")[0]  # up to the significance section
-    assert f"Hardware: {MAC_LABEL}." in mac and "BM25" not in mac
+    assert mac.startswith(f"{MAC_LABEL}</h2>") and "BM25" not in mac
     assert "laptop" not in page  # nothing about the hardware is hard-coded
 
 
@@ -109,6 +109,32 @@ def test_page_numbers_come_from_results(results):
     assert "Dense vs BM25" in page and "+2.9" in page and "0.086" in page
     assert "Test GPU &lt;8GB&gt;" in page  # escaped
     assert page.count('class="dot"') == 2 * len(ROWS)  # two dot plots
+
+
+def test_significance_tables_are_labelled_by_machine(two_machines):
+    path = two_machines / "m1_significance_holm.json"
+    (row,) = json.loads(path.read_text())
+    mac_run = "m2_rerank_ms-marco-MiniLM-L6-v2_hybrid_dbsf+rerank"
+    path.write_text(
+        json.dumps(
+            [
+                row,
+                {**row, "base": mac_run, "new": mac_run + "_parent"},
+                {**row, "new": mac_run},
+                {**row, "new": "deleted_run"},
+            ]
+        )
+    )
+    tables = build_page(two_machines).split("Runs on: ")[1:]
+    labels = [t.split("</p>")[0] for t in tables]
+    laptop = "Test GPU &lt;8GB&gt; (8.0 GB), TestOS; device cuda, fp16"
+    assert labels == [
+        laptop,
+        MAC_LABEL,
+        f"different set-ups: {MAC_LABEL} vs {laptop}",
+        f"different set-ups: hardware not recorded vs {laptop}",
+    ]
+    assert [t.count("<tr><td>") for t in tables] == [1, 1, 1, 1]
 
 
 def test_page_without_significance_files(results):

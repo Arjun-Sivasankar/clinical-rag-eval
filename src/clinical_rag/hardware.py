@@ -30,11 +30,25 @@ def _mac_info() -> dict:
     return info
 
 
+def _cpu_model() -> str:
+    """CPU model name. On Linux platform.processor() is often just the architecture, so read
+    /proc/cpuinfo there."""
+    try:
+        with open("/proc/cpuinfo", encoding="utf-8") as f:
+            for line in f:
+                key, _, value = line.partition(":")
+                if key.strip() == "model name" and value.strip():
+                    return value.strip()
+    except OSError:  # not Linux
+        pass
+    return platform.processor() or platform.machine()
+
+
 def hardware_info() -> dict:
     info = {
         "platform": platform.platform(),
         "python": platform.python_version(),
-        "cpu": platform.processor(),
+        "cpu": _cpu_model(),
         **_mac_info(),
     }
     try:
@@ -63,7 +77,7 @@ def machine(hw: dict) -> str:
     elif hw.get("chip"):
         name, memory = hw["chip"], hw.get("memory_gb")
     else:
-        name, memory = "CPU only", None
+        name, memory = f"CPU only ({hw.get('cpu') or 'model not recorded'})", None
     size = f" ({memory} GB)" if memory else ""
     return f"{name}{size}, {hw.get('platform', 'unknown platform')}"
 
@@ -72,12 +86,12 @@ def describe(meta: dict) -> str:
     """Machine, device and precision of one results file, from its `meta`.
 
     Result files written before the precision was saved (M1, M2) ran fp16 on CUDA and fp32 on
-    every other device: that is what the encoder and reranker code did.
+    every other device: that is what the encoder and reranker code did ("cuda:1" was fp32 too).
     """
     device = meta.get("device")
     if not device:
         return machine(meta["hardware"])
-    default = "fp16" if device.startswith("cuda") else "fp32"
+    default = "fp16" if device == "cuda" else "fp32"
     dense = meta.get("dense_dtype") or default
     reranker = (meta.get("reranker_dtype") or default) if meta.get("reranker") else dense
     precision = dense if dense == reranker else f"encoder {dense}, reranker {reranker}"
