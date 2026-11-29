@@ -13,7 +13,8 @@ import math
 from pathlib import Path
 
 from .config import REPO_ROOT, get_settings
-from .report import collect
+from .hardware import describe
+from .report import by_hardware, collect
 
 REPO_URL = "https://github.com/Arjun-Sivasankar/clinical-rag-eval"
 
@@ -25,6 +26,7 @@ CSS = """
 body{margin:0;background:var(--surface);color:var(--ink);font:16px/1.5 var(--font)}
 main{max-width:980px;margin:0 auto;padding:32px 20px 64px}
 h1{font-size:28px;margin:0 0 4px}h2{font-size:20px;margin:40px 0 8px}
+h3{font-size:16px;margin:24px 0 4px}
 p,li{color:var(--ink)}.muted{color:var(--ink2);font-size:14px}
 .hero{font-size:40px;font-weight:650;margin:16px 0 0}
 table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}
@@ -116,41 +118,52 @@ def pretty_run(name: str) -> str:
     return label
 
 
+def _run_hardware(results_dir: Path) -> dict[str, str]:
+    """Hardware label of every saved run, by run name (`<results file>_<system>`)."""
+    labels = {}
+    for path in sorted(results_dir.glob("*.json")):
+        if path.name.startswith("."):
+            continue
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and "summaries" in data:
+            for s in data["summaries"]:
+                labels[f"{path.stem}_{s['system']}"] = describe(data["meta"])
+    return labels
+
+
 def _significance(results_dir: Path) -> str:
-    items = []
+    """One table per hardware set-up; a comparison between two set-ups is labelled as such."""
+    labels = _run_hardware(results_dir)
+    groups: dict[str, list[str]] = {}
     for name in ("m1_significance_holm.json", "m2_significance_holm.json"):
         path = results_dir / name
         if not path.exists():
             continue
         for r in json.loads(path.read_text(encoding="utf-8")):
-            items.append(
+            new, base = (labels.get(r[k], "hardware not recorded") for k in ("new", "base"))
+            label = new if new == base else f"different set-ups: {new} vs {base}"
+            groups.setdefault(label, []).append(
                 f"<tr><td>{html.escape(pretty_run(r['new']))} vs "
                 f"{html.escape(pretty_run(r['base']))}</td>"
                 f"<td>{r['recall@1_diff'] * 100:+.1f}</td><td>{r['p_value']:.2g}</td>"
                 f"<td>{r['p_holm']:.2g}</td></tr>"
             )
-    if not items:
+    if not groups:
         return ""
+    tables = "".join(
+        f"<p class='muted'>Runs on: {html.escape(label)}</p>"
+        "<table><tr><th>Comparison</th><th>Recall@1 diff (points)</th>"
+        f"<th>p</th><th>Holm p</th></tr>{''.join(rows)}</table>"
+        for label, rows in groups.items()
+    )
     return (
         "<h2>Is it significant?</h2><p class='muted'>Paired exact McNemar tests on Recall@1 over "
-        "the per-query runs; Holm-adjusted within each family of comparisons.</p>"
-        "<table><tr><th>Comparison</th><th>Recall@1 diff (points)</th>"
-        f"<th>p</th><th>Holm p</th></tr>{''.join(items)}</table>"
+        "the per-query runs; Holm-adjusted within each family of comparisons.</p>" + tables
     )
 
 
-def build_page(results_dir: Path) -> str:
-    rows, hw = collect(results_dir)
-    best = max(rows, key=lambda r: r["recall@1"])
-    bm25 = next((r for r in rows if r["system"] == "bm25"), None)
-    n_queries = rows[0]["n_queries"]
-    corpus_path = results_dir / "m1_corpus_and_indexing.json"
-    n_docs = (
-        json.loads(corpus_path.read_text(encoding="utf-8"))["corpus"]["n_docs"]
-        if corpus_path.exists()
-        else None
-    )
-    hardware = f"{hw.get('gpu', 'CPU')} ({hw.get('gpu_vram_gb', '?')} GB), {hw.get('platform')}"
+def _group(rows: list[dict], hardware: str) -> str:
+    """Charts and table for the rows that ran on one hardware set-up."""
     # Recall axis: from the lowest tenth below the data (at most 0.6) up to 1.0.
     r_lo = min(0.6, math.floor(min(r["recall@1"] for r in rows) * 10) / 10)
     recall_plot = dot_plot(
@@ -172,34 +185,54 @@ def build_page(results_dir: Path) -> str:
         [0, top / 4, top / 2, 3 * top / 4, top],
         " ms",
     )
+    versions = ", ".join(sorted({r["qdrant"] for r in rows if r["qdrant"]}))
+    qdrant = f'<p class="muted">Qdrant {html.escape(versions)}.</p>' if versions else ""
+    return f"""<h2>Results: {html.escape(hardware)}</h2>{qdrant}
+<h3>Retrieval quality: Recall@1</h3>
+<p class="muted">Share of the {rows[0]["n_queries"]:,} questions whose gold abstract is ranked
+first. Hover a row for its value.</p>
+{recall_plot}
+<h3>Latency: end-to-end p95</h3>
+<p class="muted">One query at a time: query encoding + Qdrant search + reranking. Systems in one
+results file run interleaved; compare within a run.</p>
+{latency_plot}
+<h3>All numbers</h3>
+{_table(rows)}
+"""
+
+
+def build_page(results_dir: Path) -> str:
+    groups = by_hardware(collect(results_dir))
+    # The headline is the best row of the first set-up listed in ROWS.
+    hardware, rows = next(iter(groups.items()))
+    best = max(rows, key=lambda r: r["recall@1"])
+    bm25 = next((r for r in rows if r["system"] == "bm25"), None)
+    corpus_path = results_dir / "m1_corpus_and_indexing.json"
+    n_docs = (
+        json.loads(corpus_path.read_text(encoding="utf-8"))["corpus"]["n_docs"]
+        if corpus_path.exists()
+        else None
+    )
     vs_bm25 = f", up from {bm25['recall@1']:.3f} for BM25," if bm25 else ""
-    corpus = f" ({n_docs:,}-abstract corpus)" if n_docs else ""
+    corpus = f"; {n_docs:,}-abstract corpus" if n_docs else ""
+    sections = "".join(_group(rows, hw) for hw, rows in groups.items())
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>clinical-rag-eval results</title><style>{CSS}</style></head>
 <body><main>
 <h1>clinical-rag-eval</h1>
-<p class="muted">Biomedical RAG on PubMedQA, measured stage by stage on one laptop GPU.
+<p class="muted">Biomedical RAG on PubMedQA, measured stage by stage.
 <a href="{REPO_URL}">Code and data</a> ·
 <a href="{REPO_URL}/releases">Releases</a></p>
 <p class="hero">{best["recall@1"]:.3f} Recall@1</p>
 <p>{html.escape(best["label"])}{vs_bm25} at
 {best["latency_ms"]["total"]["p95"]:.0f} ms p95 end to end.</p>
-<h2>Retrieval quality: Recall@1</h2>
-<p class="muted">Share of the {n_queries:,} questions whose gold abstract is ranked
-first{corpus}. Hover a row for its value.</p>
-{recall_plot}
-<h2>Latency: end-to-end p95</h2>
-<p class="muted">One query at a time: query encoding + Qdrant search + reranking. Systems in one
-results file run interleaved; compare within a run.</p>
-{latency_plot}
-<h2>All numbers</h2>
-{_table(rows)}
-{_significance(results_dir)}
-<h2>Setup</h2>
-<p class="muted">Hardware: {html.escape(hardware)}; Qdrant 1.20.0 in Docker on the same laptop;
-encoders and rerankers in fp16. Data: PubMedQA (MIT licence), 1,000 expert-labelled questions.
+<p class="muted">Measured on: {html.escape(hardware)}. Each hardware set-up has its own charts
+and table; don't compare latencies between them.</p>
+{sections}{_significance(results_dir)}
+<h2>Data</h2>
+<p class="muted">PubMedQA (MIT licence), 1,000 expert-labelled questions{corpus}.
 Generation, RAGAS and the validated LLM judge are added as they are run (see the
 <a href="{REPO_URL}/milestones">milestones</a>).</p>
 <p class="muted">Generated by <code>python -m clinical_rag.site</code>
