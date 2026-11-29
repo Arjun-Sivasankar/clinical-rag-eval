@@ -17,7 +17,7 @@ jobs:
       - name: Install (CPU PyTorch)
         run: |
           uv pip install --python .venv/bin/python torch --index-url https://download.pytorch.org/whl/cpu
-          uv pip install --python .venv/bin/python -e ".[dev]"
+          uv pip install --python .venv/bin/python -e ".[dev,tracing]"
           # fail if the second install swapped in a CUDA build of torch
           .venv/bin/python -c "import torch; assert torch.version.cuda is None, torch.__version__"
       - name: Lint
