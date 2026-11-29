@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from clinical_rag.report import ROWS, build, collect
+from clinical_rag.report import ROWS, build, by_hardware, collect
 from clinical_rag.site import build_page, dot_plot, pretty_run
 
 
@@ -36,7 +36,7 @@ def results(tmp_path):
     hw = {"gpu": "Test GPU <8GB>", "gpu_vram_gb": 8.0, "platform": "TestOS"}
     for stem, summaries in stems.items():
         (tmp_path / f"{stem}.json").write_text(
-            json.dumps({"meta": {"hardware": hw}, "summaries": summaries})
+            json.dumps({"meta": {"hardware": hw, "device": "cuda"}, "summaries": summaries})
         )
     (tmp_path / "m1_significance_holm.json").write_text(
         json.dumps(
@@ -55,9 +55,50 @@ def results(tmp_path):
 
 
 def test_collect_matches_rows(results):
-    rows, hw = collect(results)
+    rows = collect(results)
     assert [r["label"] for r in rows] == [label for label, _, _ in ROWS]
-    assert hw["gpu"] == "Test GPU <8GB>"
+    assert {r["hardware"] for r in rows} == {"Test GPU <8GB> (8.0 GB), TestOS; device cuda, fp16"}
+
+
+@pytest.fixture
+def two_machines(results):
+    """The MiniLM rows ran on a second set-up (a Mac, on the CPU)."""
+    path = results / "m2_rerank_ms-marco-MiniLM-L6-v2.json"
+    data = json.loads(path.read_text())
+    data["meta"] = {
+        "hardware": {"chip": "Apple M4", "memory_gb": 16, "platform": "macOS"},
+        "device": "cpu",
+        "dense_dtype": "fp32",
+    }
+    path.write_text(json.dumps(data))
+    return results
+
+
+MAC_LABEL = "Apple M4 (16 GB), macOS; device cpu, fp32"
+
+
+def test_each_machine_gets_its_own_rows(two_machines):
+    groups = by_hardware(collect(two_machines))
+    laptop, mac = groups.values()
+    assert list(groups)[1] == MAC_LABEL
+    assert {r["source"] for r in mac} == {"m2_rerank_ms-marco-MiniLM-L6-v2"}
+    assert len(laptop) + len(mac) == len(ROWS)
+
+
+def test_markdown_has_one_labelled_table_per_machine(two_machines):
+    laptop, mac = build(two_machines).split("| Pipeline |")[1:]
+    assert "Hardware: Test GPU" in laptop and "MiniLM" not in laptop
+    assert f"Hardware: {MAC_LABEL}." in mac and "BM25" not in mac
+
+
+def test_page_has_one_labelled_section_per_machine(two_machines):
+    page = build_page(two_machines)
+    intro, laptop, mac = page.split("<h2>Results: ")
+    assert "Measured on: Test GPU" in intro
+    assert "Hardware: Test GPU" in laptop and "MiniLM" not in laptop
+    mac = mac.split("<h2>")[0]  # up to the significance section
+    assert f"Hardware: {MAC_LABEL}." in mac and "BM25" not in mac
+    assert "laptop" not in page  # nothing about the hardware is hard-coded
 
 
 def test_page_numbers_come_from_results(results):

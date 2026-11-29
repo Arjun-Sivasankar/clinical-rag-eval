@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 from .config import get_settings
+from .hardware import describe
 
 # (label, result file stem, system name inside that file)
 ROWS = [
@@ -51,10 +52,11 @@ def _pair(lat: dict, stage: str) -> str:
     return f"{lat[stage]['p50']:.0f} / {lat[stage]['p95']:.0f}" if stage in lat else "-"
 
 
-def collect(results_dir: Path) -> tuple[list[dict], dict]:
-    """(one dict per table row: label + that system's summary, hardware of the first file)."""
+def collect(results_dir: Path) -> list[dict]:
+    """One dict per table row: label, source file, the hardware, device and precision it ran on,
+    the Qdrant version, and that system's summary."""
     cache: dict[str, dict] = {}
-    rows, hw = [], {}
+    rows = []
     for label, stem, system in ROWS:
         path = results_dir / f"{stem}.json"
         if not path.exists():
@@ -62,14 +64,30 @@ def collect(results_dir: Path) -> tuple[list[dict], dict]:
         if stem not in cache:
             cache[stem] = json.loads(path.read_text(encoding="utf-8"))
         data = cache[stem]
-        hw = hw or data["meta"]["hardware"]
+        meta = data["meta"]
         s = next(x for x in data["summaries"] if x["system"] == system)
-        rows.append({"label": label, "source": stem, **s})
-    return rows, hw
+        rows.append(
+            {
+                "label": label,
+                "source": stem,
+                "hardware": describe(meta),
+                "qdrant": meta.get("qdrant_server"),
+                **s,
+            }
+        )
+    return rows
 
 
-def build(results_dir: Path) -> str:
-    rows, hw = collect(results_dir)
+def by_hardware(rows: list[dict]) -> dict[str, list[dict]]:
+    """Rows grouped by hardware, device and precision, in the order they first appear. Latencies
+    are only comparable inside a group, so each group gets its own table."""
+    groups: dict[str, list[dict]] = {}
+    for r in rows:
+        groups.setdefault(r["hardware"], []).append(r)
+    return groups
+
+
+def _table(rows: list[dict]) -> str:
     lines = [
         "| Pipeline | Recall@1 | Recall@5 | Recall@10 | MRR@10 | nDCG@10 "
         "| Rerank p50 / p95 (ms) | End-to-end p50 / p95 (ms) |",
@@ -82,8 +100,12 @@ def build(results_dir: Path) -> str:
             f"| {s['mrr@10']:.3f} | {s['ndcg@10']:.3f} | {_pair(lat, 'rerank')} "
             f"| {_pair(lat, 'total')} |"
         )
-    hw_line = f"Hardware: {hw.get('gpu', 'CPU')}, {hw.get('platform')}." if hw else ""
-    return "\n".join(lines) + "\n\n" + hw_line + "\n"
+    return "\n".join(lines)
+
+
+def build(results_dir: Path) -> str:
+    groups = by_hardware(collect(results_dir))
+    return "\n".join(f"{_table(rows)}\n\nHardware: {hw}.\n" for hw, rows in groups.items())
 
 
 START, END = "<!-- results:start -->", "<!-- results:end -->"

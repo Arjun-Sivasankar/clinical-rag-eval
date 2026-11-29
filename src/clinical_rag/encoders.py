@@ -51,7 +51,8 @@ class SentenceTransformerEncoder:
         self.name = model_name
         self.device = resolve_device(device)
         self.model = SentenceTransformer(model_name, device=self.device)
-        if self.device == "cuda":
+        self.dtype = "fp16" if self.device == "cuda" else "fp32"
+        if self.dtype == "fp16":
             self.model.half()
         self.query_prefix = query_prefix
         # Renamed in newer sentence-transformers; keep both for older installs.

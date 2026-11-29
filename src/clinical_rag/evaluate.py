@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import json
 import logging
-import platform
 import time
 from collections import defaultdict
 from datetime import UTC, datetime
@@ -15,6 +14,7 @@ import numpy as np
 import pandas as pd
 from tqdm import tqdm
 
+from .hardware import describe, hardware_info
 from .metrics import mrr_at_k, ndcg_at_k, percentiles, recall_at_k
 from .retrieve import Retriever
 
@@ -82,31 +82,6 @@ def evaluate_system(
     return evaluate_systems(retriever, [system], queries, chunk_limit, warmup)[0]
 
 
-def hardware_info() -> dict:
-    info = {
-        "platform": platform.platform(),
-        "python": platform.python_version(),
-        "cpu": platform.processor(),
-    }
-    try:
-        import torch
-
-        info["torch"] = torch.__version__
-        if torch.cuda.is_available():
-            info["gpu"] = torch.cuda.get_device_name(0)
-            info["gpu_vram_gb"] = round(torch.cuda.get_device_properties(0).total_memory / 2**30, 1)
-    except ImportError:  # pragma: no cover
-        pass
-    from importlib.metadata import PackageNotFoundError, version
-
-    for pkg in ("qdrant-client", "sentence-transformers", "fastembed"):
-        try:
-            info[pkg] = version(pkg)
-        except PackageNotFoundError:  # pragma: no cover
-            pass
-    return info
-
-
 def format_table(summaries: list[dict]) -> str:
     has_rerank = any("rerank" in s["latency_ms"] for s in summaries)
     cols = [
@@ -167,7 +142,6 @@ def write_results(
 def render_markdown(name: str, summaries: list[dict], meta: dict) -> str:
     """Markdown report for one results file; `python -m clinical_rag.evaluate <json>` re-renders
     it from the JSON."""
-    hw = meta["hardware"]
     rerank = bool(meta.get("reranker"))
     return (
         f"# {name}\n\n"
@@ -186,8 +160,7 @@ def render_markdown(name: str, summaries: list[dict], meta: dict) -> str:
             else ""
         )
         + ". "
-        f"Hardware: {hw.get('gpu', 'CPU only')} ({hw.get('gpu_vram_gb', '-')} GB), "
-        f"{hw.get('platform')}; "
+        f"Hardware: {describe(meta)}; "
         f"Qdrant {meta.get('qdrant_server', '')} at `{meta.get('qdrant_location')}`.\n\n"
         "Scored at abstract level (best chunk per PMID) over the top "
         f"{meta.get('chunk_limit')} retrieved chunks; one gold abstract per question, so "

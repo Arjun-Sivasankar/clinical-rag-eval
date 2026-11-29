@@ -213,6 +213,7 @@ def cmd_eval_retrieval(args) -> None:
         "chunk_limit": args.chunk_limit,
         "prefetch_limit": args.prefetch_limit,
         "device": retriever.dense.device,
+        "dense_dtype": retriever.dense.dtype,
         "reranker": args.reranker or None,
         "reranker_dtype": retriever.reranker.dtype if retriever.reranker else None,
         # chunk mode reranks the top rerank_depth chunks; parent mode the top rerank_parents
@@ -233,8 +234,8 @@ def cmd_generate(args) -> None:
     from tqdm import tqdm
 
     from .encoders import FastEmbedBM25Encoder, SentenceTransformerEncoder
-    from .evaluate import hardware_info
     from .generate import LLMClient
+    from .hardware import hardware_info, machine
     from .index import make_client
     from .rag import RAGPipeline, open_run, summarise
     from .rerank import CrossEncoderReranker
@@ -260,9 +261,17 @@ def cmd_generate(args) -> None:
         retriever, llm, retriever.parents, args.system, args.top_k, args.rewrite, args.max_tokens
     )
     rows_path = s.results_dir / f"{args.name}.jsonl"
+    hardware = hardware_info()
+    reranker = retriever.reranker
+    # Part of the resume check, so a run never mixes rows (or latencies) from two set-ups.
     run_config = {
         "model": args.model,
         "backend": args.backend,
+        "generator_hardware": args.generator_hardware,
+        "retrieval_machine": machine(hardware),
+        "device": retriever.dense.device,
+        "dense_dtype": retriever.dense.dtype,
+        "reranker_dtype": reranker.dtype if reranker else None,
         "system": args.system,
         "reranker": args.reranker if "+rerank" in args.system else None,
         "top_k": args.top_k,
@@ -289,16 +298,8 @@ def cmd_generate(args) -> None:
     rows = [done[q] for q in queries["qid"] if q in done]
     summary = summarise(rows)
     meta = {
-        "model": args.model,
-        "backend": args.backend,
-        "generator_hardware": args.generator_hardware,
-        "retrieval_hardware": hardware_info(),
-        "system": args.system,
-        "reranker": args.reranker if "+rerank" in args.system else None,
-        "top_k": args.top_k,
-        "rewrite": args.rewrite,
-        "max_tokens": args.max_tokens,
-        "bm25_avg_len": index_meta.get("bm25_avg_len"),
+        **run_config,
+        "retrieval_hardware": hardware,
         "finished_utc": datetime.now(UTC).isoformat(timespec="seconds"),
     }
     (s.results_dir / f"{args.name}.json").write_text(
