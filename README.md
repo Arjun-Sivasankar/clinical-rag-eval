@@ -146,14 +146,15 @@ On a Mac mini (M4, 16 GB; MLX, bf16), 50 prompts with three abstracts each (medi
 sent one at a time after 3 warm-up requests, gave:
 
 - time to first token: 1.04 s median, 1.23 s p95
-- full answer: 5.7 s median, 7.5 s p95 (median 117 tokens; every answer ended on its own)
-- prompts: 957 uncached tokens/s, up to the first answer token
-- answers: 25.2 tokens/s after the first token
-- server memory: 4.9 GB at its peak since it started, so including loading the model (the macOS
-  `phys_footprint`, which includes GPU memory)
+- full answer: 5.5 s median, 6.7 s p95 (median 114 tokens; every answer ended on its own)
+- prompts: 958 uncached tokens/s, up to the first answer token
+- answers: 25.4 tokens/s after the first token
+- server memory: 5.0 GB at its peak since it started, so including loading the model and some
+  short trials (the macOS `phys_footprint`, which includes GPU memory)
 
 The server's exact command and the result of every request are in
-`results/m3_server_mlx_qwen3-1.7b-bf16.json`. To measure your own server, see
+`results/m3_server_mlx_qwen3-1.7b-bf16.json`. The result from before the stop-token fix (#38)
+is in `results/m3_server_mlx_qwen3-1.7b-bf16_before_stop_fix.json`. To measure your own server, see
 `python -m clinical_rag.cli bench-server --help`.
 
 ## Layout

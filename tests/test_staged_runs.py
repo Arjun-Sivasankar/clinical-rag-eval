@@ -189,14 +189,18 @@ def test_live_rewriting_cannot_be_combined_with_a_saved_run(project):
 def test_rewrite_command_saves_queries_and_counts_fallbacks(project, monkeypatch):
     def reply(body):
         question = body["messages"][-1]["content"]
-        return "" if QUERIES["question"][0] in question else "Query: aspirin bleeding"
+        if QUERIES["question"][0] in question:
+            return ""
+        leaked = QUERIES["question"][1] in question
+        return "Query: aspirin bleeding" + ("<|endoftext|>You are" if leaked else "")
 
     monkeypatch.setattr(generate, "LLMClient", lambda *a: fake_llm(reply))
     main(["rewrite", *SERVER, "--name", "rw"])
     rows = [json.loads(line) for line in (project / "rw.jsonl").read_text().splitlines()]
     assert [r["qid"] for r in rows] == QIDS
     assert rows[0]["query"] == QUERIES["question"][0] and rows[0]["fallback"]
-    assert rows[1]["query"] == "aspirin bleeding" and not rows[1]["fallback"]
+    assert rows[2]["query"] == "aspirin bleeding" and not rows[2]["fallback"]
     summary = json.loads((project / "rw.json").read_text())["summary"]
     assert (summary["n"], summary["fallbacks"]) == (len(QIDS), 1)
-    assert summary["most_repeated_query"] == len(QIDS) - 1
+    assert summary["most_repeated_query"] == len(QIDS) - 2
+    assert summary["special_token_replies"] == 1  # reported, so a missing stop token shows up

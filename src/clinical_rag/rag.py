@@ -19,6 +19,7 @@ from .generate import (
     LLMClient,
     answer_messages,
     cited_pmids,
+    has_special_token,
     parse_explanation,
     parse_label,
     parse_rewrite,
@@ -77,9 +78,10 @@ class RAGPipeline:
     def run(self, question: str) -> dict:
         t_all = time.perf_counter()
         timings: dict[str, float] = {}
-        query = question
+        query, rewrite_leaked = question, False
         if self.rewrite:
             c = self.llm.chat(rewrite_messages(question), max_tokens=64)
+            rewrite_leaked = has_special_token(c.text)
             query = parse_rewrite(c.text, fallback=question)
             timings["rewrite"] = c.latency_ms
         res = self.retriever.search(self.system, query, limit=100)
@@ -91,6 +93,7 @@ class RAGPipeline:
         timings["total"] = (time.perf_counter() - t_all) * 1000.0
         return {
             "query": query,
+            "rewrite_special_token": rewrite_leaked,
             "ranked": ranked[:20],
             "contexts": [p for p, _ in contexts],
             **out,
@@ -119,6 +122,8 @@ def summarise(rows: list[dict]) -> dict:
         "macro_f1": macro_f1(gold, pred),
         "unparsed": sum(p is None for p in pred),
         "empty_replies": sum(not r["raw"].strip() for r in rows),
+        "special_token_replies": sum(has_special_token(r["raw"]) for r in rows),
+        "special_token_rewrites": sum(r.get("rewrite_special_token", False) for r in rows),
         "pred_counts": {lab: pred.count(lab) for lab in LABELS},
         "gold_in_context": float(np.mean([r["gold_pmid"] in r["contexts"] for r in rows])),
         "cites_gold": float(np.mean([r["gold_pmid"] in r["cited"] for r in rows])),

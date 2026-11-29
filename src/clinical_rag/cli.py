@@ -270,7 +270,13 @@ def cmd_rewrite(args) -> None:
 
     from tqdm import tqdm
 
-    from .generate import LLMClient, parse_rewrite, rewrite_messages
+    from .generate import (
+        STOP,
+        LLMClient,
+        has_special_token,
+        parse_rewrite,
+        rewrite_messages,
+    )
     from .metrics import percentiles
     from .rag import open_run
 
@@ -287,6 +293,7 @@ def cmd_rewrite(args) -> None:
         "generator_hardware": args.generator_hardware,
         "prompt_sha256": _prompt_sha256(rewrite_messages("Q")),
         "max_tokens": 64,
+        "stop": list(STOP),
         "queries_sha256": _input_hashes(s)["queries_sha256"],
     }
     done = open_run(rows_path, config)
@@ -304,6 +311,7 @@ def cmd_rewrite(args) -> None:
                 "qid": row.qid,
                 "query": query or row.question,
                 "fallback": not query,  # empty reply: the original question is used
+                "special_token": has_special_token(c.text),
                 "completion_tokens": c.completion_tokens,
                 "ms": c.latency_ms,
             }
@@ -314,6 +322,7 @@ def cmd_rewrite(args) -> None:
     summary = {
         "n": len(rows),
         "fallbacks": sum(r["fallback"] for r in rows),
+        "special_token_replies": sum(r["special_token"] for r in rows),
         "hit_token_limit": sum(r["completion_tokens"] == config["max_tokens"] for r in rows),
         "query_words": percentiles([len(r["query"].split()) for r in rows]),
         "latency_ms": percentiles([r["ms"] for r in rows]),
@@ -416,7 +425,7 @@ def cmd_generate(args) -> None:
 
     from tqdm import tqdm
 
-    from .generate import LLMClient, answer_messages
+    from .generate import STOP, LLMClient, answer_messages
     from .rag import open_run, summarise
 
     if args.retrieval_run and args.rewrite:
@@ -442,6 +451,7 @@ def cmd_generate(args) -> None:
             "system": args.system,
             "top_k": args.top_k,
             "max_tokens": args.max_tokens,
+            "stop": list(STOP),
             "prompt_sha256": _prompt_sha256(answer_messages("Q", [("1", "A"), ("2", "B")])),
             **_input_hashes(s),
             **retrieval_settings,
@@ -483,7 +493,7 @@ def cmd_judge_validate(args) -> None:
 
     from tqdm import tqdm
 
-    from .generate import LLMClient
+    from .generate import STOP, LLMClient, has_special_token
     from .judge import agreement, judge
     from .metrics import percentiles
     from .rag import open_run
@@ -493,7 +503,8 @@ def cmd_judge_validate(args) -> None:
     if args.limit_queries:
         queries = queries.head(args.limit_queries)
     rows_path = s.results_dir / f"{args.name}.jsonl"
-    done = open_run(rows_path, {"model": args.model, "backend": args.backend, "task": "validate"})
+    config = {"model": args.model, "backend": args.backend, "task": "validate", "stop": list(STOP)}
+    done = open_run(rows_path, config)
     with (
         LLMClient(args.base_url, args.model) as llm,
         open(rows_path, "a", encoding="utf-8", newline="\n") as f,
@@ -509,9 +520,11 @@ def cmd_judge_validate(args) -> None:
     rows = [done[q] for q in queries["qid"] if q in done]
     result = agreement([r["gold"] for r in rows], [r["judge"] for r in rows])
     result["latency_ms"] = percentiles([r["ms"] for r in rows])
+    result["special_token_replies"] = sum(has_special_token(r["raw"]) for r in rows)
     meta = {
         "model": args.model,
         "backend": args.backend,
+        "stop": list(STOP),
         "judge_hardware": args.judge_hardware,
         "input": "question + PubMedQA long_answer (reference conclusion)",
         "finished_utc": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -531,6 +544,7 @@ def cmd_ragas(args) -> None:
     from importlib.metadata import version
 
     from .encoders import resolve_device
+    from .generate import STOP
     from .metrics import percentiles
     from .rag import open_run
     from .ragas_eval import (
@@ -567,6 +581,7 @@ def cmd_ragas(args) -> None:
         "evaluator": args.model,
         "evaluator_revision": args.model_revision,
         "evaluator_thinking": False,
+        "evaluator_stop": list(STOP),
         "evaluator_max_tokens": args.max_tokens,
         "concurrency": args.workers,
         "evaluator_backend": args.backend,
@@ -622,7 +637,7 @@ def cmd_bench_server(args) -> None:
 
     import httpx
 
-    from .generate import answer_messages
+    from .generate import STOP, answer_messages
     from .hardware import hardware_info
     from .server_bench import memory_mb, stream_chat, summarise
 
@@ -662,6 +677,7 @@ def cmd_bench_server(args) -> None:
         "max_tokens": args.max_tokens,
         "temperature": 0.0,
         "thinking": False,
+        "stop": list(STOP),
         "warmup_requests": args.warmup,
         "concurrency": 1,
         "finished_utc": datetime.now(UTC).isoformat(timespec="seconds"),

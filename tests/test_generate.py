@@ -11,6 +11,7 @@ from clinical_rag.generate import (
     LLMClient,
     answer_messages,
     cited_pmids,
+    has_special_token,
     parse_explanation,
     parse_label,
     parse_rewrite,
@@ -106,6 +107,7 @@ def test_llm_client_posts_openai_format():
     assert reqs[0].headers["authorization"] == "Bearer k"
     assert body["model"] == "m" and body["max_tokens"] == 7 and body["temperature"] == 0
     assert body["chat_template_kwargs"] == {"enable_thinking": False}
+    assert body["stop"] == ["<|endoftext|>"]
 
 
 def test_llm_client_retries_5xx_then_raises_with_message():
@@ -250,3 +252,34 @@ def test_open_run_refuses_another_set_up_and_keeps_the_rows(tmp_path, changed):
         open_run(rows, {**config, **changed})
     assert rows.read_text() == '{"qid": "1"}\n'
     assert set(open_run(rows, config)) == {"1"}
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("fourniers gangrene danger<|endoftext|>You are a helpful assistant", True),
+        ("<|im_end|>", True),
+        ("Answer: yes. The risk was 5|10 (a < b | c > d).", False),
+        ("", False),
+    ],
+)
+def test_has_special_token(text, expected):
+    assert has_special_token(text) == expected
+
+
+def test_summarise_counts_replies_with_special_tokens():
+    row = {
+        "gold_pmid": "1",
+        "gold_label": "yes",
+        "label": "yes",
+        "raw": "Answer: yes",
+        "contexts": ["1"],
+        "cited": [],
+        "ranked": ["1"],
+        "timings_ms": {"generate": 1.0},
+    }
+    leaked = {**row, "raw": "Answer: yes<|endoftext|>You are"}
+    bad_query = {**row, "rewrite_special_token": True}
+    summary = summarise([row, leaked, bad_query])
+    assert summary["special_token_replies"] == 1
+    assert summary["special_token_rewrites"] == 1

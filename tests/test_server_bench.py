@@ -44,6 +44,12 @@ def test_stream_chat_rejects_reasoning(delta):
         stream_chat(_client(events), "m", [], 8)
 
 
+def test_stream_chat_counts_special_tokens_split_across_chunks():
+    events = _events(_delta("yes<|endof"), _delta("text|>You are"), {"usage": USAGE})
+    out = stream_chat(_client(events), "m", [], 8)
+    assert out["special_token"] and summarise([out])["special_token_replies"] == 1
+
+
 def test_stream_chat_keeps_unreported_cache_hits_apart_from_zero():
     last = {"choices": [{"delta": {}, "finish_reason": "length"}]}
     out = stream_chat(_client(_events(_delta("hi"), last, {"usage": USAGE})), "m", [], 8)
@@ -70,9 +76,11 @@ def test_stream_chat_times_the_first_text_and_reads_usage():
         "cached_tokens": 40,
         "completion_tokens": 5,
         "finish_reason": "stop",
+        "special_token": False,
     }
     assert seen[0]["stream"] and seen[0]["temperature"] == 0.0
     assert seen[0]["chat_template_kwargs"] == {"enable_thinking": False}
+    assert seen[0]["stop"] == ["<|endoftext|>"]
 
 
 def test_stream_chat_without_text_or_usage():
@@ -92,6 +100,7 @@ def test_summarise_rates():
             "cached_tokens": 40,
             "completion_tokens": 5,
             "finish_reason": "stop",
+            "special_token": False,
         },
         # 240 new prompt tokens in 1.5 s; 10 tokens after the first in 1.5 s
         {
@@ -101,6 +110,7 @@ def test_summarise_rates():
             "cached_tokens": 0,
             "completion_tokens": 11,
             "finish_reason": "stop",
+            "special_token": False,
         },
     ]
     s = summarise(rows)
@@ -111,7 +121,7 @@ def test_summarise_rates():
 
 def test_decode_rate_needs_more_than_one_token():
     row = {"ttft_ms": 1.0, "total_ms": 2.0, "prompt_tokens": 1, "cached_tokens": 0}
-    row["finish_reason"] = "stop"
+    row |= {"finish_reason": "stop", "special_token": False}
     assert summarise([{**row, "completion_tokens": 1}])["decode_tokens_per_s"] is None
 
 
