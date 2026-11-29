@@ -64,20 +64,30 @@ def compare(base_run: Path, new_run: Path, n_boot: int = 10_000, seed: int = 0) 
 RAGAS_METRICS = ("faithfulness", "context_recall", "answer_correctness")
 
 
-def compare_ragas(base: Path, new: Path, n_boot: int = 10_000, seed: int = 0) -> dict:
-    """Paired bootstrap over questions: the mean difference (new - base) of each RAGAS score,
-    with its 95% CI. Only questions that both runs could score count, and `n` says how many."""
+def compare_ragas(base: Path, new: Path, n_boot: int = 200_000, seed: int = 0) -> dict:
+    """Paired percentile bootstrap over questions: the mean difference (new - base) of each
+    RAGAS score, with its 95% CI. Both runs must have planned the same questions (the
+    `question_ids` in their .json file). Only questions that both could score count, and `n`
+    says how many of the `planned` ones those are. A question that failed on every score has no
+    row, so it counts as not scored."""
 
-    def load(path: Path) -> dict[str, dict]:
+    def load(path: Path) -> tuple[dict[str, dict], list[str]]:
         rows = map(json.loads, path.read_text(encoding="utf-8").splitlines())
-        return {r["qid"]: r for r in rows}
+        meta = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))["meta"]
+        return {r["qid"]: r for r in rows}, meta["question_ids"]
 
-    a, b = load(base), load(new)
-    if set(a) != set(b):
+    (a, planned), (b, planned_new) = load(base), load(new)
+    if planned != planned_new:
         raise ValueError(f"{base.stem} and {new.stem} cover different questions")
-    out: dict = {"base": base.stem, "new": new.stem}
+    if extra := (a.keys() | b.keys()) - set(planned):
+        raise ValueError(f"{len(extra)} scored questions weren't planned, e.g. {min(extra)}")
+    out: dict = {"base": base.stem, "new": new.stem, "planned": len(planned)}
+    out |= {"n_boot": n_boot, "seed": seed}
     for metric in RAGAS_METRICS:
-        pairs = [(a[q][metric], b[q][metric]) for q in sorted(a)]
+        pairs = [
+            (a.get(q, {}).get(metric, math.nan), b.get(q, {}).get(metric, math.nan))
+            for q in planned
+        ]
         scored = np.array([p for p in pairs if not any(map(math.isnan, p))])
         if not len(scored):
             raise ValueError(f"no question has {metric} in both runs")

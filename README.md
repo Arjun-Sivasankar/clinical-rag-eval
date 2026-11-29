@@ -158,17 +158,19 @@ The RAGAS scores cover the first 30 questions in dataset order, the same ones in
   out here to tune them on. Why the model says "maybe" so often isn't tested either.
 - Per-question answers and settings are in `results/m3_generate_rerank.*`. Only the generation
   is timed there. The search and reranking times are in `results/m3_retrieval_mac.json`.
-- **The RAGAS scores don't show a clear difference between the pipelines.** Each row was compared
-  with hybrid + reranking on the same 30 questions, with a paired bootstrap on each of the three
-  scores. Of the 12 intervals, 10 include zero. Two just exclude it: dense search's answer
-  correctness is 0.055 higher (95% CI 0.001 to 0.111), and query rewriting's faithfulness is 0.104
-  lower (-0.212 to -0.009). The intervals aren't adjusted for making 12 comparisons, so this
-  isn't enough to name a winner. Better retrieval scores didn't clearly mean better RAGAS scores
-  here. All 12 are in `results/m3_ragas_significance.json`.
+- **The RAGAS scores don't show a clear difference between hybrid + reranking and the other
+  pipelines.** The other four were each compared with it on the same 30 questions, with a paired
+  percentile bootstrap on each of the three scores. They weren't compared with each other. Of the
+  12 intervals, 10 include zero. Query rewriting's faithfulness is 0.104 lower (95% CI -0.21
+  to -0.01). Dense search's answer correctness is 0.055 higher (0.00 to 0.11), but the lower end
+  is so close to zero that it depends on the random seed: the interval excluded zero for 5 of 10
+  seeds (`results/m3_ragas_bootstrap_seeds.json`). The intervals aren't adjusted for making 12
+  comparisons, so this isn't enough to name a winner. Better retrieval scores (over all 1,000 questions) didn't
+  clearly mean better RAGAS scores (over 30). All 12 are in `results/m3_ragas_significance.json`.
 - The RAGAS evaluator is a 4B model, quantized to 4 bits, that hasn't been checked against
   experts. The scores depend on it and on the RAGAS version, so compare them only within this
-  table. 30 questions per row came from a timing sample (`results/m3_ragas_timing.json`), not
-  from the scores. Per-answer scores are in `results/m3_ragas_*.jsonl`.
+  table. The number of questions (30) came from a timing sample (`results/m3_ragas_timing.json`),
+  not from the scores. They're the first 30 in dataset order. Per-answer scores are in `results/m3_ragas_*.jsonl`.
 
 ## How it works
 
@@ -238,27 +240,48 @@ python -m clinical_rag.report
 ```
 
 The published rewriting row may not reproduce exactly; see the caveats. The answers and RAGAS
-scores only need the model server. Start a fresh one for each command. This is for one row:
+scores only need the model server. Start a fresh one for each command. For the BM25 row:
 
 ```bash
+# terminal 1
+make serve-mlx
+# terminal 2
 python -m clinical_rag.cli generate --base-url http://127.0.0.1:8081/v1 \
   --model mlx-community/Qwen3-1.7B-bf16 --model-revision 9cd6692855d3e06772228e9a962b2606359b2d24 \
   --backend "mlx-lm 0.32.2, mlx 0.32.5" --generator-hardware "Mac mini M4 16 GB, MLX bf16" \
   --retrieval-run m3_retrieval_mac --system bm25 --limit-queries 30 --name m3_generate_bm25
-# restart the server with MLX_MODEL=mlx-community/Qwen3-4B-4bit
-#   MLX_REVISION=4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25 make serve-mlx
+```
+
+Then stop the server, start it again with the evaluator, and score the answers:
+
+```bash
+# terminal 1
+make serve-mlx MLX_MODEL=mlx-community/Qwen3-4B-4bit \
+  MLX_REVISION=4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25
+# terminal 2
 uv pip install -e ".[eval]"
 CRAG_DEVICE=mps python -m clinical_rag.cli ragas --base-url http://127.0.0.1:8081/v1 \
   --model mlx-community/Qwen3-4B-4bit --model-revision 4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25 \
   --backend "mlx-lm 0.32.2, mlx 0.32.5" --evaluator-hardware "Mac mini M4 16 GB, MLX 4-bit" \
   --workers 1 --batch 5 --generations m3_generate_bm25 --limit 30 --name m3_ragas_bm25
-python -m clinical_rag.significance ragas results/m3_ragas_rerank.jsonl \
-  results/m3_ragas_bm25.jsonl --out /tmp/m3_ragas_bm25_vs_rerank.json
 ```
 
-The other rows use the systems `dense`, `hybrid_dbsf` and `hybrid_dbsf+rerank_parent@rewrite`. The
-reranking row uses all 1,000 answers (`hybrid_dbsf+rerank_parent`, without `--limit-queries`), and
-RAGAS scores its first 30.
+| Row | `--system` | Answers (`--name`) | Scores (`--name`) |
+|---|---|---|---|
+| BM25 | `bm25` | `m3_generate_bm25` | `m3_ragas_bm25` |
+| Dense | `dense` | `m3_generate_dense` | `m3_ragas_dense` |
+| Hybrid | `hybrid_dbsf` | `m3_generate_hybrid` | `m3_ragas_hybrid` |
+| Reranking | `hybrid_dbsf+rerank_parent` | `m3_generate_rerank` (no `--limit-queries`: all 1,000) | `m3_ragas_rerank` |
+| Rewriting | `hybrid_dbsf+rerank_parent@rewrite` | `m3_generate_rewrite` | `m3_ragas_rewrite` |
+
+Once all five are done, these commands build the comparison and the tables:
+
+```bash
+python -m clinical_rag.significance ragas results/m3_ragas_rerank.jsonl \
+  results/m3_ragas_bm25.jsonl results/m3_ragas_dense.jsonl results/m3_ragas_hybrid.jsonl \
+  results/m3_ragas_rewrite.jsonl --out results/m3_ragas_significance.json
+python -m clinical_rag.report
+```
 
 ### Model server (Apple silicon)
 
