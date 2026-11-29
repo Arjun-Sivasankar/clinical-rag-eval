@@ -41,9 +41,10 @@ RETRY_STATUS = {429, 500, 502, 503, 504}
 # Sent with every request, by the generator, the server benchmark and the RAGAS evaluator.
 # - Thinking off (Qwen3). vLLM and MLX-LM honour this. Servers that don't know the field ignore
 #   it; the prompt's `/no_think` and `strip_think` cover the rest.
-# - Qwen3 stops on <|im_end|> and <|endoftext|>, but some conversions (such as the MLX one used
-#   here) lack the generation_config.json that lists both. Without the second one, some replies
-#   run on into unrelated text.
+# - Qwen3 stops on <|im_end|> and <|endoftext|>, but the MLX conversion used here lacks the
+#   generation_config.json that lists both. On MLX-LM, without this stop string, some replies
+#   run on into unrelated text. Other servers must know both tokens themselves: they may drop
+#   special tokens from the text, and then the string can't match (not tested here).
 STOP = ("<|endoftext|>",)
 REQUEST_DEFAULTS = {
     "chat_template_kwargs": {"enable_thinking": False},

@@ -279,4 +279,7 @@ def test_summarise_counts_replies_with_special_tokens():
         "timings_ms": {"generate": 1.0},
     }
     leaked = {**row, "raw": "Answer: yes<|endoftext|>You are"}
-    assert summarise([row, leaked, row])["special_token_replies"] == 1
+    bad_query = {**row, "rewrite_special_token": True}
+    summary = summarise([row, leaked, bad_query])
+    assert summary["special_token_replies"] == 1
+    assert summary["special_token_rewrites"] == 1

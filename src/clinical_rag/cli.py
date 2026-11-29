@@ -493,7 +493,7 @@ def cmd_judge_validate(args) -> None:
 
     from tqdm import tqdm
 
-    from .generate import STOP, LLMClient
+    from .generate import STOP, LLMClient, has_special_token
     from .judge import agreement, judge
     from .metrics import percentiles
     from .rag import open_run
@@ -520,9 +520,11 @@ def cmd_judge_validate(args) -> None:
     rows = [done[q] for q in queries["qid"] if q in done]
     result = agreement([r["gold"] for r in rows], [r["judge"] for r in rows])
     result["latency_ms"] = percentiles([r["ms"] for r in rows])
+    result["special_token_replies"] = sum(has_special_token(r["raw"]) for r in rows)
     meta = {
         "model": args.model,
         "backend": args.backend,
+        "stop": list(STOP),
         "judge_hardware": args.judge_hardware,
         "input": "question + PubMedQA long_answer (reference conclusion)",
         "finished_utc": datetime.now(UTC).isoformat(timespec="seconds"),

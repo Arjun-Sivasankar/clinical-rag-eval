@@ -33,12 +33,14 @@ Serve `mlx-community/Qwen3-1.7B-bf16` (Apache-2.0, converted from `Qwen/Qwen3-1.
 - It handles one request at a time (`--decode-concurrency 1 --prompt-concurrency 1`) and keeps at
   most two prompts in its cache (`--prompt-cache-size 2`), to limit memory on a 16 GB machine.
 - Qwen3's thinking mode is turned off per request, with
-  `chat_template_kwargs: {"enable_thinking": false}`. All clients send it. The benchmark and the
-  RAGAS run also fail if a reply contains reasoning.
+  `chat_template_kwargs: {"enable_thinking": false}`. All clients send it. The benchmark fails
+  if any reply contains reasoning. A RAGAS run checks one reply before it starts.
 - Every request sends `<|endoftext|>` as a stop string. Qwen3 stops on `<|im_end|>` and
   `<|endoftext|>`, but the MLX conversion lacks the `generation_config.json` that lists both, so
   the server only knows the first. In a first run of 1,000 query rewrites, 11 ran on past
-  `<|endoftext|>` into unrelated text (#38). The results now count replies with special tokens.
+  `<|endoftext|>` into unrelated text (#38). Rewriting, generation, judge and
+  benchmark results now count replies with special tokens. RAGAS results can't, because RAGAS
+  doesn't return the evaluator's raw replies.
 - MLX-LM has its own virtual environment, so its dependencies stay separate from the project's.
 
 The model isn't quantized (bf16), as first planned for vLLM. It takes about 3.4 GB on disk.

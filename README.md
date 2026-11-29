@@ -153,7 +153,8 @@ sent one at a time after 3 warm-up requests, gave:
   short trials (the macOS `phys_footprint`, which includes GPU memory)
 
 The server's exact command and the result of every request are in
-`results/m3_server_mlx_qwen3-1.7b-bf16.json`. To measure your own server, see
+`results/m3_server_mlx_qwen3-1.7b-bf16.json`. The result from before the stop-token fix (#38)
+is in `results/m3_server_mlx_qwen3-1.7b-bf16_before_stop_fix.json`. To measure your own server, see
 `python -m clinical_rag.cli bench-server --help`.
 
 ## Layout
