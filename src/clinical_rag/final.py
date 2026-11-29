@@ -178,6 +178,13 @@ def answers_text(run: dict) -> str:
 
 def ablation_text(table: dict) -> str:
     m, g = table["evaluation"], table["generator"]
+    failed = any(r["ragas"][f"{metric}_failed"] for r in table["rows"] for metric in METRICS)
+    scored = (
+        f"A score followed by (k/{RAGAS_N}) is the mean of the k answers that could be scored. "
+        "Such means can cover different answers, so compare them with care."
+        if failed
+        else "Every answer could be scored on all three."
+    )
     lines = [
         "| Pipeline | Recall@5 | nDCG@10 | Faithfulness | Context recall | Answer correctness "
         "| Retrieval p95 (ms) |",
@@ -198,9 +205,8 @@ def ablation_text(table: dict) -> str:
         f"in every row. Answers come from `{g['model']}` ({g['backend']}; "
         f"{g['generator_hardware']}), with the top {g['top_k']} abstracts. RAGAS {m['ragas']}; "
         f"evaluator `{m['evaluator']}` ({m['evaluator_backend']}; {m['evaluator_hardware']}); "
-        f"embeddings `{m['embeddings']}`. A score like 0.800 (47/{RAGAS_N}) means only 47 "
-        "answers could be scored. Such means can cover different answers, so compare them with "
-        f"care. With {RAGAS_N} questions, small differences can be chance.\n"
+        f"embeddings `{m['embeddings']}`. The evaluator hasn't been checked against experts. "
+        f"{scored} With {RAGAS_N} questions, small differences can be chance.\n"
     )
 
 

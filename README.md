@@ -9,8 +9,8 @@ one machine: a laptop with an RTX 5060, or a Mac mini with an M4.
 rebuilt from `results/` on every change).
 
 **Status:** retrieval (M1), reranking (M2), the model server, the query-rewriting comparison and
-the answers to all 1,000 questions are done. RAGAS, the validated LLM judge, Langfuse tracing and
-the API in Docker come next; see the [milestones](https://github.com/Arjun-Sivasankar/clinical-rag-eval/milestones).
+the answers to all 1,000 questions are done. So are the RAGAS scores, for 30 questions per
+pipeline. The validated LLM judge, a recorded Langfuse trace and the API in Docker come next; see the [milestones](https://github.com/Arjun-Sivasankar/clinical-rag-eval/milestones).
 
 ## Results (retrieval, 1,000 PubMedQA questions, 62,249-abstract corpus)
 
@@ -127,6 +127,20 @@ Pipeline: `hybrid_dbsf+rerank_parent` (ncbi/MedCPT-Cross-Encoder), top 3 abstrac
 | Questions | Accuracy | Macro-F1 | Accuracy / macro-F1 of always saying "yes" | Gold abstract in the context | Cites the gold abstract | No label found | Generation p50 / p95 (s) |
 |---|---|---|---|---|---|---|---|
 | 1,000 | 0.400 | 0.350 | 0.552 / 0.237 | 0.969 | 0.591 | 34 | 6.6 / 9.5 |
+
+### Final ablation with RAGAS
+
+| Pipeline | Recall@5 | nDCG@10 | Faithfulness | Context recall | Answer correctness | Retrieval p95 (ms) |
+|---|---|---|---|---|---|---|
+| BM25 | 0.908 | 0.865 | 0.750 | 0.761 | 0.584 | 16 |
+| Dense | 0.949 | 0.899 | 0.726 | 0.747 | 0.609 | 32 |
+| Hybrid DBSF | 0.957 | 0.911 | 0.783 | 0.744 | 0.563 | 29 |
+| Hybrid + MedCPT reranking | 0.975 | 0.942 | 0.776 | 0.789 | 0.553 | 1229 |
+| Hybrid + reranking + query rewriting | 0.964 | 0.926 | 0.672 | 0.789 | 0.558 | 1976 |
+
+Recall@5, nDCG@10 and the retrieval p95 cover 1,000 questions (Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32). The p95 doesn't include generating the answer. For the last row, it includes the rewriting time, which was measured separately and then added.
+
+The RAGAS scores cover the first 30 questions in dataset order, the same ones in every row. Answers come from `mlx-community/Qwen3-1.7B-bf16` (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX bf16), with the top 3 abstracts. RAGAS 0.4.4; evaluator `mlx-community/Qwen3-4B-4bit` (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX 4-bit); embeddings `BAAI/bge-small-en-v1.5`. The evaluator hasn't been checked against experts. Every answer could be scored on all three. With 30 questions, small differences can be chance.
 <!-- answers:end -->
 
 - **The answers are less accurate than always saying "yes".** Qwen3-1.7B's accuracy is 0.400, and
@@ -144,6 +158,17 @@ Pipeline: `hybrid_dbsf+rerank_parent` (ncbi/MedCPT-Cross-Encoder), top 3 abstrac
   out here to tune them on. Why the model says "maybe" so often isn't tested either.
 - Per-question answers and settings are in `results/m3_generate_rerank.*`. Only the generation
   is timed there. The search and reranking times are in `results/m3_retrieval_mac.json`.
+- **The RAGAS scores don't show a clear difference between the pipelines.** Each row was compared
+  with hybrid + reranking on the same 30 questions, with a paired bootstrap on each of the three
+  scores. Of the 12 intervals, 10 include zero. Two just exclude it: dense search's answer
+  correctness is 0.055 higher (95% CI 0.001 to 0.111), and query rewriting's faithfulness is 0.104
+  lower (-0.212 to -0.009). The intervals aren't adjusted for making 12 comparisons, so this
+  isn't enough to name a winner. Better retrieval scores didn't clearly mean better RAGAS scores
+  here. All 12 are in `results/m3_ragas_significance.json`.
+- The RAGAS evaluator is a 4B model, quantized to 4 bits, that hasn't been checked against
+  experts. The scores depend on it and on the RAGAS version, so compare them only within this
+  table. 30 questions per row came from a timing sample (`results/m3_ragas_timing.json`), not
+  from the scores. Per-answer scores are in `results/m3_ragas_*.jsonl`.
 
 ## How it works
 
@@ -212,7 +237,28 @@ python -m clinical_rag.significance holm results/m3_significance_rewrite.json \
 python -m clinical_rag.report
 ```
 
-The published rewriting row may not reproduce exactly; see the caveats.
+The published rewriting row may not reproduce exactly; see the caveats. The answers and RAGAS
+scores only need the model server. Start a fresh one for each command. This is for one row:
+
+```bash
+python -m clinical_rag.cli generate --base-url http://127.0.0.1:8081/v1 \
+  --model mlx-community/Qwen3-1.7B-bf16 --model-revision 9cd6692855d3e06772228e9a962b2606359b2d24 \
+  --backend "mlx-lm 0.32.2, mlx 0.32.5" --generator-hardware "Mac mini M4 16 GB, MLX bf16" \
+  --retrieval-run m3_retrieval_mac --system bm25 --limit-queries 30 --name m3_generate_bm25
+# restart the server with MLX_MODEL=mlx-community/Qwen3-4B-4bit
+#   MLX_REVISION=4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25 make serve-mlx
+uv pip install -e ".[eval]"
+CRAG_DEVICE=mps python -m clinical_rag.cli ragas --base-url http://127.0.0.1:8081/v1 \
+  --model mlx-community/Qwen3-4B-4bit --model-revision 4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25 \
+  --backend "mlx-lm 0.32.2, mlx 0.32.5" --evaluator-hardware "Mac mini M4 16 GB, MLX 4-bit" \
+  --workers 1 --batch 5 --generations m3_generate_bm25 --limit 30 --name m3_ragas_bm25
+python -m clinical_rag.significance ragas results/m3_ragas_rerank.jsonl \
+  results/m3_ragas_bm25.jsonl --out /tmp/m3_ragas_bm25_vs_rerank.json
+```
+
+The other rows use the systems `dense`, `hybrid_dbsf` and `hybrid_dbsf+rerank_parent@rewrite`. The
+reranking row uses all 1,000 answers (`hybrid_dbsf+rerank_parent`, without `--limit-queries`), and
+RAGAS scores its first 30.
 
 ### Model server (Apple silicon)
 

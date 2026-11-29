@@ -61,6 +61,39 @@ def compare(base_run: Path, new_run: Path, n_boot: int = 10_000, seed: int = 0) 
     return out
 
 
+RAGAS_METRICS = ("faithfulness", "context_recall", "answer_correctness")
+
+
+def compare_ragas(base: Path, new: Path, n_boot: int = 10_000, seed: int = 0) -> dict:
+    """Paired bootstrap over questions: the mean difference (new - base) of each RAGAS score,
+    with its 95% CI. Only questions that both runs could score count, and `n` says how many."""
+
+    def load(path: Path) -> dict[str, dict]:
+        rows = map(json.loads, path.read_text(encoding="utf-8").splitlines())
+        return {r["qid"]: r for r in rows}
+
+    a, b = load(base), load(new)
+    if set(a) != set(b):
+        raise ValueError(f"{base.stem} and {new.stem} cover different questions")
+    out: dict = {"base": base.stem, "new": new.stem}
+    for metric in RAGAS_METRICS:
+        pairs = [(a[q][metric], b[q][metric]) for q in sorted(a)]
+        scored = np.array([p for p in pairs if not any(map(math.isnan, p))])
+        if not len(scored):
+            raise ValueError(f"no question has {metric} in both runs")
+        diff = scored[:, 1] - scored[:, 0]
+        idx = np.random.default_rng(seed).integers(0, len(diff), size=(n_boot, len(diff)))
+        low, high = np.percentile(diff[idx].mean(axis=1), [2.5, 97.5])
+        out[metric] = {
+            "n": len(diff),
+            "base": float(scored[:, 0].mean()),
+            "new": float(scored[:, 1].mean()),
+            "diff": float(diff.mean()),
+            "ci95": [float(low), float(high)],
+        }
+    return out
+
+
 def holm(p_values: list[float]) -> list[float]:
     """Holm-Bonferroni adjusted p-values (step-down, monotone), in the input order."""
     order = sorted(range(len(p_values)), key=lambda i: p_values[i])
@@ -90,7 +123,8 @@ def holm_family(paths: list[Path]) -> list[dict]:
 
 def main(argv: list[str] | None = None) -> None:
     """`significance <base> <new>...` compares runs; `significance holm <files>...` adjusts a family
-    of saved comparisons for multiple testing."""
+    of saved comparisons for multiple testing; `significance ragas <base> <new>...` compares
+    RAGAS runs."""
     import sys
 
     argv = sys.argv[1:] if argv is None else argv
@@ -100,6 +134,12 @@ def main(argv: list[str] | None = None) -> None:
         ap.add_argument("--out", type=Path)
         args = ap.parse_args(argv[1:])
         results = holm_family(args.files)
+    elif argv and argv[0] == "ragas":
+        ap.add_argument("base", type=Path)
+        ap.add_argument("new", nargs="+", type=Path)
+        ap.add_argument("--out", type=Path)
+        args = ap.parse_args(argv[1:])
+        results = [compare_ragas(args.base, n) for n in args.new]
     else:
         ap.add_argument("base", type=Path)
         ap.add_argument("new", nargs="+", type=Path)
