@@ -535,6 +535,7 @@ def cmd_ragas(args) -> None:
     from .rag import open_run
     from .ragas_eval import (
         check_endpoint,
+        check_thinking_off,
         make_embeddings,
         make_llm,
         make_metrics,
@@ -545,7 +546,12 @@ def cmd_ragas(args) -> None:
 
     s = get_settings()
     gen_path = s.results_dir / f"{args.generations}.jsonl"
-    gen_rows = [json.loads(line) for line in gen_path.read_text("utf-8").splitlines()]
+    gen_bytes = gen_path.read_bytes()  # read once, so the checksum covers exactly these rows
+    gen_rows = [json.loads(line) for line in gen_bytes.decode("utf-8").splitlines()]
+    gen_config = json.loads(gen_path.with_suffix(".config.json").read_text("utf-8"))
+    inputs = _input_hashes(s)
+    if any(gen_config.get(k) != v for k, v in inputs.items()):
+        raise SystemExit(f"{args.generations} was made from other questions or abstracts")
     device = resolve_device(s.device)
     queries = pd.read_parquet(s.data_dir / "queries.parquet").set_index("qid")
     samples = samples_from_generations(
@@ -556,8 +562,8 @@ def cmd_ragas(args) -> None:
     rows_path = s.results_dir / f"{args.name}.jsonl"
     config = {
         "generations": args.generations,
-        "generations_sha256": _sha256(gen_path),
-        **_input_hashes(s),
+        "generations_sha256": hashlib.sha256(gen_bytes).hexdigest()[:16],
+        **inputs,
         "evaluator": args.model,
         "evaluator_revision": args.model_revision,
         "evaluator_thinking": False,
@@ -568,10 +574,14 @@ def cmd_ragas(args) -> None:
         "embeddings": args.embeddings,
         "embeddings_device": device,
         "ragas": version("ragas"),
+        "packages": {
+            x: version(x) for x in ("instructor", "openai", "sentence-transformers", "torch")
+        },
     }
     done = open_run(rows_path, config)
     todo = [x for x in samples if x["qid"] not in done]
     check_endpoint(args.base_url)  # fail fast on a wrong URL or a server that is down
+    check_thinking_off(args.base_url, args.model)
 
     with open(rows_path, "a", encoding="utf-8", newline="\n") as f:
 

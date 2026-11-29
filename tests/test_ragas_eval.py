@@ -13,6 +13,7 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
+import httpx
 import pytest
 
 from clinical_rag.ragas_eval import samples_from_generations, summarise_scores
@@ -58,6 +59,51 @@ def test_usage_tracking_is_off_even_if_the_environment_turns_it_on():
     env = {**os.environ, "RAGAS_DO_NOT_TRACK": "false"}
     out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
     assert out.stdout.strip() == "true", out.stderr
+
+
+def _thinking_check(message):
+    from clinical_rag.ragas_eval import check_thinking_off
+
+    def handler(request):
+        assert json.loads(request.content)["chat_template_kwargs"] == {"enable_thinking": False}
+        return httpx.Response(200, json={"choices": [{"message": message}]})
+
+    check_thinking_off("http://test/v1", "m", transport=httpx.MockTransport(handler))
+
+
+@pytest.mark.parametrize("content", ["yes", "<think>\n\n</think>\n\nyes"])
+def test_replies_without_reasoning_pass_the_thinking_check(content):
+    _thinking_check({"content": content})
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        {"content": "<think>17 is odd</think>yes"},
+        {"content": "<think>17 is odd"},  # cut off at the token limit
+        {"content": "yes", "reasoning": "17 is odd"},
+        {"content": None, "reasoning_content": "17 is odd"},
+    ],
+)
+def test_reasoning_fails_the_thinking_check(message):
+    with pytest.raises(ValueError, match="reasoning"):
+        _thinking_check(message)
+
+
+def test_ragas_command_refuses_answers_made_from_other_data(tmp_path, monkeypatch):
+    from clinical_rag.cli import main
+
+    for name in ("queries", "docs"):
+        (tmp_path / f"{name}.parquet").write_bytes(name.encode())
+    (tmp_path / "gen.jsonl").write_text("")
+    (tmp_path / "gen.config.json").write_text('{"queries_sha256": "x", "docs_sha256": "y"}')
+    monkeypatch.setenv("CRAG_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("CRAG_RESULTS_DIR", str(tmp_path))
+    args = ["--base-url", "http://127.0.0.1:9/v1", "--model", "m", "--model-revision", "r"]
+    args += ["--backend", "b", "--evaluator-hardware", "h", "--name", "scores"]
+    with pytest.raises(SystemExit, match="other questions or abstracts"):
+        main(["ragas", "--generations", "gen", *args])
+    assert not (tmp_path / "scores.config.json").exists()
 
 
 ragas = pytest.importorskip("ragas")
@@ -179,6 +225,14 @@ def test_ragas_itself_reports_no_usage():
     from ragas._analytics import do_not_track
 
     assert do_not_track()
+
+
+def test_no_evaluator_is_made_while_tracking_is_on(monkeypatch):
+    from clinical_rag.ragas_eval import make_llm
+
+    monkeypatch.setattr("ragas._analytics.do_not_track", lambda: False)
+    with pytest.raises(RuntimeError, match="tracking"):
+        make_llm("http://127.0.0.1:9/v1", "m")
 
 
 def test_evaluator_requests_turn_thinking_off():
