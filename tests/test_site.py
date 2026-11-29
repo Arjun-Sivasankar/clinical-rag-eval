@@ -177,8 +177,12 @@ def test_rewrite_rows_say_how_they_were_measured(results):
     laptop, mac = build(results).split("| Pipeline |")[1:]
     note = "Queries were rewritten by Qwen (mlx; M4 & bf16) in an earlier run."
     assert note in mac and note not in laptop
+    assert "so that total wasn't measured in one go." in mac
     page = build_page(results)
-    assert page.count("Queries were rewritten by Qwen (mlx; M4 &amp; bf16)") == 1
+    _, laptop, mac = page.split("<h2>Results: ")
+    page_note = "Queries were rewritten by Qwen (mlx; M4 &amp; bf16)"
+    assert mac.startswith("Apple M4") and page_note in mac and page_note not in laptop
+    assert "total wasn&#x27;t measured in one go." in mac
 
 
 def test_markdown_table_uses_the_same_rows(results):

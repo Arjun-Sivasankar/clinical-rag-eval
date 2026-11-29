@@ -126,7 +126,8 @@ def rewrite_note(rows: list[dict]) -> str:
     return (
         f"Queries were rewritten by {rewrites['model']} ({rewrites['backend']}; "
         f"{rewrites['generator_hardware']}) in an earlier run. Its saved time is added to the "
-        "end-to-end time, so that total wasn't measured in one go."
+        "end-to-end time, so that total wasn't measured in one go. The rewriting may not "
+        "reproduce exactly (see the README's caveats)."
     )
 
 
