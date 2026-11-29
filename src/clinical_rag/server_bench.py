@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 
 import httpx
 
+from .generate import REQUEST_DEFAULTS, has_special_token
 from .metrics import percentiles
 
 _UNITS_MB = {"KB": 1 / 1024, "MB": 1.0, "GB": 1024.0}
@@ -51,7 +52,7 @@ def stream_chat(
         "temperature": 0.0,
         "stream": True,
         "stream_options": {"include_usage": True},
-        "chat_template_kwargs": {"enable_thinking": False},
+        **REQUEST_DEFAULTS,
     }
     first, usage, finish, text = None, None, None, ""
     start = clock()
@@ -84,6 +85,7 @@ def stream_chat(
         "cached_tokens": (usage.get("prompt_tokens_details") or {}).get("cached_tokens"),
         "completion_tokens": usage["completion_tokens"],
         "finish_reason": finish,
+        "special_token": has_special_token(text),
     }
 
 
@@ -101,6 +103,7 @@ def summarise(rows: Sequence[dict]) -> dict:
         prompt_rate = (sum(r["prompt_tokens"] for r in rows) - cached_total) / prompt_s
     return {
         "n_requests": len(rows),
+        "special_token_replies": sum(r["special_token"] for r in rows),
         "finish_reasons": dict(Counter(str(r["finish_reason"]) for r in rows)),
         "prompt_tokens": percentiles([r["prompt_tokens"] for r in rows]),
         "cached_tokens_total": cached_total,

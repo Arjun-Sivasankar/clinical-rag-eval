@@ -24,7 +24,7 @@ from collections.abc import Mapping, Sequence
 
 import httpx
 
-from .generate import strip_think
+from .generate import REQUEST_DEFAULTS, STOP, strip_think
 
 # RAGAS sends usage events (model and metric names, counts) to its makers unless this is set. It
 # reads the variable only once, so it's set before RAGAS is imported.
@@ -81,7 +81,8 @@ def make_llm(base_url: str, model: str, api_key: str = "EMPTY", max_tokens: int 
         mode=instructor.Mode.MD_JSON,
         temperature=0.0,
         max_tokens=max_tokens,
-        extra_body={"chat_template_kwargs": {"enable_thinking": False}},
+        stop=list(STOP),
+        extra_body={"chat_template_kwargs": REQUEST_DEFAULTS["chat_template_kwargs"]},
     )
 
 
@@ -166,7 +167,7 @@ def check_thinking_off(
         "messages": [{"role": "user", "content": "Is 17 a prime number? Answer yes or no."}],
         "max_tokens": 64,
         "temperature": 0.0,
-        "chat_template_kwargs": {"enable_thinking": False},
+        **REQUEST_DEFAULTS,
     }
     try:
         with httpx.Client(timeout=timeout, transport=transport) as http:

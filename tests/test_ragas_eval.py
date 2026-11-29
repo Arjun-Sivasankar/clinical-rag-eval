@@ -65,7 +65,9 @@ def _thinking_check(message):
     from clinical_rag.ragas_eval import check_thinking_off
 
     def handler(request):
-        assert json.loads(request.content)["chat_template_kwargs"] == {"enable_thinking": False}
+        body = json.loads(request.content)
+        assert body["chat_template_kwargs"] == {"enable_thinking": False}
+        assert body["stop"] == ["<|endoftext|>"]
         return httpx.Response(200, json={"choices": [{"message": message}]})
 
     check_thinking_off("http://test/v1", "m", transport=httpx.MockTransport(handler))
@@ -235,7 +237,7 @@ def test_no_evaluator_is_made_while_tracking_is_on(monkeypatch):
         make_llm("http://127.0.0.1:9/v1", "m")
 
 
-def test_evaluator_requests_turn_thinking_off():
+def test_evaluator_requests_turn_thinking_off_and_stop_on_endoftext():
     from ragas.metrics.collections.context_recall.util import ContextRecallOutput
 
     from clinical_rag.ragas_eval import make_llm
@@ -278,4 +280,5 @@ def test_evaluator_requests_turn_thinking_off():
         server.server_close()
     assert [c.attributed for c in out.classifications] == [1, 1, 0]
     assert seen[0]["chat_template_kwargs"] == {"enable_thinking": False}
+    assert seen[0]["stop"] == ["<|endoftext|>"]
     assert seen[0]["max_tokens"] == 77 and seen[0]["temperature"] == 0.0

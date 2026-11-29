@@ -38,6 +38,19 @@ _ANSWER = re.compile(r"answer\**\s*(?:[:\-]|is\b)\s*\**\s*(yes|no|maybe)\b(?!\s*
 _FIRST_WORD = re.compile(r"^\W*(yes|no|maybe)\b(?!\s*[|/])", re.I)
 RETRY_STATUS = {429, 500, 502, 503, 504}
 
+# Sent with every request, by the generator, the server benchmark and the RAGAS evaluator.
+# - Thinking off (Qwen3). vLLM and MLX-LM honour this. Servers that don't know the field ignore
+#   it; the prompt's `/no_think` and `strip_think` cover the rest.
+# - Qwen3 stops on <|im_end|> and <|endoftext|>, but some conversions (such as the MLX one used
+#   here) lack the generation_config.json that lists both. Without the second one, some replies
+#   run on into unrelated text.
+STOP = ("<|endoftext|>",)
+REQUEST_DEFAULTS = {
+    "chat_template_kwargs": {"enable_thinking": False},
+    "stop": list(STOP),
+}
+_SPECIAL_TOKEN = re.compile(r"<\|\w+\|>")
+
 
 class LLMError(RuntimeError):
     """The generator server failed or could not be reached (after retries)."""
@@ -61,11 +74,7 @@ class LLMClient:
     timeout: float = 120.0
     retries: int = 3
     backoff_s: float = 2.0
-    # Qwen3: turn thinking off in the chat template (vLLM honours this; servers that don't know
-    # the field ignore it, and the prompt's `/no_think` plus `strip_think` cover the rest).
-    extra_body: dict = field(
-        default_factory=lambda: {"chat_template_kwargs": {"enable_thinking": False}}
-    )
+    extra_body: dict = field(default_factory=lambda: dict(REQUEST_DEFAULTS))
     transport: httpx.BaseTransport | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
@@ -119,6 +128,11 @@ class LLMClient:
             prompt_tokens=usage.get("prompt_tokens"),
             completion_tokens=usage.get("completion_tokens"),
         )
+
+
+def has_special_token(text: str) -> bool:
+    """True if the reply contains a token such as <|endoftext|>, so it didn't stop there."""
+    return bool(_SPECIAL_TOKEN.search(text))
 
 
 def strip_think(text: str) -> str:
