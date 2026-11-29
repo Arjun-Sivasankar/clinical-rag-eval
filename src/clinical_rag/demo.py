@@ -1,4 +1,4 @@
-"""Data and search for the CPU demo (the Hugging Face Space in `space/`).
+"""Data, search and result text for the CPU demo in `space/` (not published).
 
 `python -m clinical_rag.demo --out space/data` builds a small index from the full one. The demo
 then searches and reranks live on the CPU, and shows cached answers for some PubMedQA questions.
@@ -10,6 +10,7 @@ right one is easier than in the benchmark, so the demo's results are not benchma
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import pickle
 import random
@@ -29,6 +30,50 @@ COLLECTION = "demo"
 SYSTEM = "hybrid_dbsf+rerank_parent"
 RERANKER = "cross-encoder/ms-marco-MiniLM-L6-v2"  # small enough for a CPU
 SEED = 42
+
+
+class QuestionError(ValueError):
+    """The question can't be searched; the message is meant for the user."""
+
+
+def normalise(question: str) -> str:
+    """The question with single spaces, as it's searched and matched."""
+    return " ".join(question.split())
+
+
+def live_html(question: str, abstracts: Sequence[dict], ms: dict[str, float]) -> str:
+    """The live results, with the question they answer. Text from users and data is escaped."""
+    e = html.escape
+    parts = [
+        f"<p>Live results for <b>{e(question)}</b>. Search {ms['search']:.0f} ms, reranking "
+        f"{ms['rerank']:.0f} ms, {ms['total']:.0f} ms in total.</p>"
+    ]
+    for i, a in enumerate(abstracts, 1):
+        pmid = e(a["pmid"])
+        parts.append(
+            f"<details {'open' if i == 1 else ''}><summary>{i}. "
+            f"<a href='https://pubmed.ncbi.nlm.nih.gov/{pmid}/' target='_blank' "
+            f"rel='noopener'>PMID {pmid}</a> (reranker score {a['score']:.2f})</summary>"
+            f"<p style='white-space:pre-wrap'>{e(a['text'])}</p></details>"
+        )
+    return "".join(parts)
+
+
+def cached_html(question: str, answer: dict | None, meta: dict) -> str:
+    """The cached answer, labelled as cached, or a note that there isn't one. Escaped."""
+    e = html.escape
+    if not answer:
+        return f"<p>There's no cached answer for <b>{e(question)}</b>. No model runs here.</p>"
+    a = meta["answers"]
+    sources = ", ".join(e(p) for p in answer["contexts"])
+    return (
+        f"<p><b>Cached answer, not generated now</b>, for <b>{e(question)}</b>. Made earlier by "
+        f"{e(a['model'])} ({e(a['backend'])}; {e(a['generator_hardware'])}), from abstracts "
+        f"found in all {meta['n_docs_full']:,} (PMIDs {sources}). These can differ from the live "
+        "results.</p>"
+        f"<p style='white-space:pre-wrap'>{e(answer['answer'])}</p>"
+        f"<p>Expert label: <b>{e(answer['expert_label'])}</b>. The model's answer can be wrong.</p>"
+    )
 
 
 def select_documents(
@@ -156,13 +201,14 @@ class Demo:
         upsert_chunks(client, COLLECTION, chunks, vectors, load_sparse(folder / "sparse.npz"))
         examples = json.loads((folder / "examples.json").read_text("utf-8"))
         retriever = Retriever(client, COLLECTION, dense, sparse, reranker=reranker, parents=parents)
-        return cls(retriever, parents, {e["question"]: e for e in examples}, meta)
+        by_question = {normalise(e["question"]): e for e in examples}
+        return cls(retriever, parents, by_question, meta)
 
     def search(self, question: str, k: int = 5) -> tuple[list[dict], dict[str, float]]:
         """The top `k` abstracts after reranking, and the time of each stage in ms."""
-        question = " ".join(question.split())
+        question = normalise(question)
         if not 3 <= len(question) <= 1000:
-            raise ValueError("Enter a question of 3 to 1,000 characters.")
+            raise QuestionError("Enter a question of 3 to 1,000 characters.")
         res = self.retriever.search(SYSTEM, question, limit=100)
         best: dict[str, float] = {}
         for hit in res.hits:
@@ -175,7 +221,18 @@ class Demo:
 
     def cached(self, question: str) -> dict | None:
         """The cached answer to exactly this question, if there is one."""
-        return self.examples.get(" ".join(question.split()))
+        return self.examples.get(normalise(question))
+
+    def answer(self, question: str) -> tuple[str, str]:
+        """(live results, cached answer) as HTML. An invalid question gives its message and no
+        cached answer, so nothing from the previous question stays on the page."""
+        try:
+            abstracts, ms = self.search(question)
+        except QuestionError as error:
+            return f"<p>{html.escape(str(error))}</p>", ""
+        question = normalise(question)
+        live = live_html(question, abstracts, ms)
+        return live, cached_html(question, self.cached(question), self.meta)
 
 
 def main(argv: list[str] | None = None) -> None:

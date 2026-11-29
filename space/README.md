@@ -18,8 +18,9 @@ datasets:
 
 # Biomedical search demo
 
-Live hybrid search and reranking on the CPU over 5,000 PubMedQA abstracts. Cached answers are
-labelled as cached: no language model runs here. This isn't the benchmark. Its measured results
+Live hybrid search and reranking on the CPU over 5,000 PubMedQA abstracts. They include the
+right one for every benchmark question, so finding it is easier than in the benchmark. Cached
+answers are labelled as cached: no language model runs here. This isn't the benchmark. Its measured results
 are in [clinical-rag-eval](https://github.com/Arjun-Sivasankar/clinical-rag-eval).
 
 For research only, not medical advice. Please don't enter personal or patient information.
