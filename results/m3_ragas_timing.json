@@ -1,0 +1,24 @@
+{
+  "what": "Timing sample used to choose the number of RAGAS questions per pipeline. The scores were not printed or looked at before the choice, and are not saved here.",
+  "settings": {
+    "generations": "m3_generate_rerank",
+    "evaluator": "mlx-community/Qwen3-4B-4bit",
+    "evaluator_revision": "4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25",
+    "evaluator_backend": "mlx-lm 0.32.2, mlx 0.32.5",
+    "evaluator_hardware": "Mac mini M4 16 GB, MLX 4-bit",
+    "evaluator_max_tokens": 1024,
+    "concurrency": 1,
+    "ragas": "0.4.4",
+    "finished_utc": "2026-11-29T11:58:44+00:00"
+  },
+  "n": 3,
+  "seconds_per_answer": [
+    82.83,
+    64.17,
+    62.82
+  ],
+  "mean_seconds": 69.9,
+  "failed_metrics": 0,
+  "estimated_hours_5x30": 2.9,
+  "estimated_hours_5x50": 4.9
+}

@@ -10,7 +10,7 @@ repos:
       - id: check-added-large-files
         args: ["--maxkb=1000"]
         # answer runs keep every generated answer (about 1.6 MB for 1,000 questions)
-        exclude: ^results/[^/]+\.jsonl$
+        exclude: ^results/m3_generate_[^/]+\.jsonl$
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.8.4
     hooks:

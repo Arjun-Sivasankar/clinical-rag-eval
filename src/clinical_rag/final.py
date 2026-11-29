@@ -29,8 +29,8 @@ ROWS = [
         "m3_ragas_rewrite",
     ),
 ]
-# Planned questions per row: the first ones in dataset order. Chosen from a timing sample only,
-# before any scores: about 68 s per answer on a Mac mini M4, so 5 x 30 take about 2.8 hours.
+# Planned questions per row: the first ones in dataset order. Chosen from a timing sample
+# (results/m3_ragas_timing.json), not from any scores.
 RAGAS_N = 30
 METRICS = ("faithfulness", "context_recall", "answer_correctness")
 # Settings that must be the same in every RAGAS run, so the rows can be compared.
@@ -70,8 +70,8 @@ def _load(results_dir: Path, name: str) -> dict:
 
 
 def answers(results_dir: Path) -> dict | None:
-    """The full answer run with the share of its most common gold label, or None if there is no
-    run yet. Always giving that label would score the same accuracy."""
+    """The full answer run, plus the accuracy and macro-F1 of always giving the most common gold
+    label, or None if there is no run yet."""
     if not (results_dir / f"{ANSWERS}.json").exists():
         return None
     run = _load(results_dir, ANSWERS)
@@ -80,7 +80,14 @@ def answers(results_dir: Path) -> dict | None:
         raise ValueError("the label counts and the answer run cover different questions")
     label = max(counts, key=counts.get)
     share = counts[label] / sum(counts.values())
-    return {**run, "majority_label": label, "majority_accuracy": share}
+    # That label's F1 has precision = its share and recall = 1. The other labels' F1 is 0.
+    macro_f1 = 2 * share / (1 + share) / len(counts)
+    return {
+        **run,
+        "majority_label": label,
+        "majority_accuracy": share,
+        "majority_macro_f1": macro_f1,
+    }
 
 
 def _same(name: str, meta: dict, first_name: str, first: dict, keys: tuple[str, ...]) -> None:
@@ -158,12 +165,13 @@ def answers_text(run: dict) -> str:
         f"Pipeline: `{m['system']}` ({m['reranker']}), top {m['top_k']} abstracts. "
         f"Generator: `{m['model']}` ({m['backend']}; {m['generator_hardware']}). Retrieval was "
         f"run earlier ({m['retrieval_hardware']}).\n\n"
-        "| Questions | Accuracy | Macro-F1 | Always "
+        "| Questions | Accuracy | Macro-F1 | Accuracy / macro-F1 of always saying "
         f'"{run["majority_label"]}" | Gold abstract in the context | Cites the gold abstract '
         "| No label found | Generation p50 / p95 (s) |\n"
         "|---|---|---|---|---|---|---|---|\n"
         f"| {s['n']:,} | {s['accuracy']:.3f} | {s['macro_f1']:.3f} "
-        f"| {run['majority_accuracy']:.3f} | {s['gold_in_context']:.3f} | {s['cites_gold']:.3f} "
+        f"| {run['majority_accuracy']:.3f} / {run['majority_macro_f1']:.3f} "
+        f"| {s['gold_in_context']:.3f} | {s['cites_gold']:.3f} "
         f"| {s['unparsed']} | {lat['p50'] / 1000:.1f} / {lat['p95'] / 1000:.1f} |\n"
     )
 

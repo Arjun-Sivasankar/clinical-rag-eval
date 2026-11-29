@@ -27,6 +27,6 @@ Hardware: Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32. Quer
 
 Pipeline: `hybrid_dbsf+rerank_parent` (ncbi/MedCPT-Cross-Encoder), top 3 abstracts. Generator: `mlx-community/Qwen3-1.7B-bf16` (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX bf16). Retrieval was run earlier (Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32).
 
-| Questions | Accuracy | Macro-F1 | Always "yes" | Gold abstract in the context | Cites the gold abstract | No label found | Generation p50 / p95 (s) |
+| Questions | Accuracy | Macro-F1 | Accuracy / macro-F1 of always saying "yes" | Gold abstract in the context | Cites the gold abstract | No label found | Generation p50 / p95 (s) |
 |---|---|---|---|---|---|---|---|
-| 1,000 | 0.400 | 0.350 | 0.552 | 0.969 | 0.591 | 34 | 6.6 / 9.5 |
+| 1,000 | 0.400 | 0.350 | 0.552 / 0.237 | 0.969 | 0.591 | 34 | 6.6 / 9.5 |

@@ -124,21 +124,26 @@ p-value adjusted for the six comparisons of its family, in `results/m*_significa
 
 Pipeline: `hybrid_dbsf+rerank_parent` (ncbi/MedCPT-Cross-Encoder), top 3 abstracts. Generator: `mlx-community/Qwen3-1.7B-bf16` (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX bf16). Retrieval was run earlier (Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32).
 
-| Questions | Accuracy | Macro-F1 | Always "yes" | Gold abstract in the context | Cites the gold abstract | No label found | Generation p50 / p95 (s) |
+| Questions | Accuracy | Macro-F1 | Accuracy / macro-F1 of always saying "yes" | Gold abstract in the context | Cites the gold abstract | No label found | Generation p50 / p95 (s) |
 |---|---|---|---|---|---|---|---|
-| 1,000 | 0.400 | 0.350 | 0.552 | 0.969 | 0.591 | 34 | 6.6 / 9.5 |
+| 1,000 | 0.400 | 0.350 | 0.552 / 0.237 | 0.969 | 0.591 | 34 | 6.6 / 9.5 |
 <!-- answers:end -->
 
-- **The answers are worse than always saying "yes".** Qwen3-1.7B's accuracy is 0.400, and
-  always saying "yes" scores 0.552. Finding the right abstract isn't the problem: it's among the
-  three abstracts in the prompt for 96.9% of the questions. The model says "maybe" for 470
-  questions, but only 110 have that expert label. 421 of those 470 have the label yes or no.
+- **The answers are less accurate than always saying "yes".** Qwen3-1.7B's accuracy is 0.400, and
+  always saying "yes" scores 0.552. Its macro-F1, which weighs the three labels equally, is
+  higher: 0.350 against 0.237.
+- **Missing abstracts alone don't explain it.** The right abstract is among the three in the
+  prompt for 969 of the 1,000 questions. Even if the other 31 became correct and nothing else
+  changed, the accuracy would be at most 0.431. Whether the other abstracts in the prompt
+  distract the model isn't tested.
+- The model says "maybe" for 470 questions, but only 110 have that expert label. 421 of the 470
+  have the label yes or no.
 - 34 answers have no usable label and count as wrong. 8 answers reached the 256-token limit, but
   all of them still have a label.
-- The prompt and the settings weren't changed after seeing these scores. The model is small, and
-  there is no separate development set to tune them on.
+- The prompt and the settings weren't changed after seeing these scores. No questions were held
+  out here to tune them on. Why the model says "maybe" so often isn't tested either.
 - Per-question answers and settings are in `results/m3_generate_rerank.*`. Only the generation
-  is timed there. Rewriting and reranking times are in `results/m3_retrieval_mac.json`.
+  is timed there. The search and reranking times are in `results/m3_retrieval_mac.json`.
 
 ## How it works
 

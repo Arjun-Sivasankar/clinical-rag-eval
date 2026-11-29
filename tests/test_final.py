@@ -96,9 +96,11 @@ def _change(results, name, part="meta", **changes):
 def test_answers_include_the_majority_label_accuracy(results):
     run = answers(results)
     assert (run["majority_label"], run["majority_accuracy"]) == ("yes", 0.6)
+    # "yes": precision 0.6, recall 1, F1 0.75; "no" and "maybe": F1 0; mean 0.25
+    assert run["majority_macro_f1"] == pytest.approx(0.25)
     text = build(results)
-    assert "| 10 | 0.500 | 0.400 | 0.600 | 0.900 | 0.700 | 2 | 6.3 / 8.4 |" in text
-    assert 'Always "yes"' in text
+    assert "| 10 | 0.500 | 0.400 | 0.600 / 0.250 | 0.900 | 0.700 | 2 | 6.3 / 8.4 |" in text
+    assert 'always saying "yes"' in text
 
 
 def test_answer_run_over_other_questions_is_refused(results):
