@@ -19,17 +19,24 @@ def _sysctl(name: str) -> str | None:
     return out.stdout.strip() or None
 
 
-def hardware_info() -> dict:
-    info = {
-        "platform": platform.platform(),
-        "python": platform.python_version(),
-        "cpu": platform.processor(),
-    }
+def _mac_info() -> dict:
+    """Chip and memory on macOS (an Apple GPU has no memory of its own); empty elsewhere."""
+    info: dict = {}
     if platform.system() == "Darwin":
         if chip := _sysctl("machdep.cpu.brand_string"):
             info["chip"] = chip
         if memory := _sysctl("hw.memsize"):
             info["memory_gb"] = round(int(memory) / 2**30)
+    return info
+
+
+def hardware_info() -> dict:
+    info = {
+        "platform": platform.platform(),
+        "python": platform.python_version(),
+        "cpu": platform.processor(),
+        **_mac_info(),
+    }
     try:
         import torch
 

@@ -45,17 +45,25 @@ def test_describe_without_device():
     assert describe({"hardware": MAC}) == machine(MAC)
 
 
-def test_apple_chip_and_memory(monkeypatch):
+# These call _mac_info, not hardware_info: patching platform.system changes it for the whole
+# process, and importing torch on Linux while it says "Darwin" would load a macOS library.
+def test_mac_chip_and_memory(monkeypatch):
     values = {"machdep.cpu.brand_string": "Apple M4", "hw.memsize": str(16 * 2**30)}
     monkeypatch.setattr(hardware.platform, "system", lambda: "Darwin")
     monkeypatch.setattr(hardware, "_sysctl", values.get)
-    info = hardware_info()
-    assert info["chip"] == "Apple M4"
-    assert info["memory_gb"] == 16
+    assert hardware._mac_info() == {"chip": "Apple M4", "memory_gb": 16}
 
 
 def test_failed_sysctl_is_left_out(monkeypatch):
     monkeypatch.setattr(hardware.platform, "system", lambda: "Darwin")
     monkeypatch.setattr(hardware, "_sysctl", lambda name: None)
-    info = hardware_info()
-    assert "chip" not in info and "memory_gb" not in info
+    assert hardware._mac_info() == {}
+
+
+def test_no_mac_info_on_other_systems(monkeypatch):
+    monkeypatch.setattr(hardware.platform, "system", lambda: "Linux")
+    assert hardware._mac_info() == {}
+
+
+def test_hardware_info_has_the_basics():
+    assert {"platform", "python", "cpu"} <= hardware_info().keys()
