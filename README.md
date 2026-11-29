@@ -1,18 +1,176 @@
 # clinical-rag-eval
 
-A biomedical question-answering RAG pipeline on PubMedQA, built to measure what each retrieval
-stage adds: BM25 vs dense vs Qdrant hybrid vs hybrid + cross-encoder reranking. It reports
-retrieval metrics, paired significance tests and per-stage latency. Each results table comes from
-one machine: a laptop with an RTX 5060, or a Mac mini with an M4.
+When a system answers medical questions from research papers, **which steps really help, and how
+sure can we be?** This project builds such a system in stages, measures each stage on 1,000
+questions from PubMedQA, and tests whether the differences could be chance.
+
+This approach is called **RAG** (retrieval-augmented generation). The system first searches for
+the abstracts that could answer a question, and then a language model answers using those. If the
+search misses the right abstract, the model has to answer without it. So this project looks at
+the search on its own first, and then at the answers.
+
+It compares BM25, dense search, Qdrant hybrid search, hybrid search with cross-encoder reranking,
+and query rewriting. It reports retrieval metrics, paired significance tests, the latency of each
+stage and the quality of the answers. The search results come from two machines: a laptop with
+an RTX 5060 and a Mac mini with an M4. Each table covers only one of them. The answers come from
+the Mac mini.
 
 **Results page:** https://arjun-sivasankar.github.io/clinical-rag-eval/ (charts and tables,
 rebuilt from `results/` on every change).
 
-**Status:** retrieval (M1), reranking (M2), the model server, the query-rewriting comparison and
-the answers to all 1,000 questions are done. So are the RAGAS scores, for 30 questions per
-pipeline. The validated LLM judge, a recorded Langfuse trace and the API in Docker come next; see the [milestones](https://github.com/Arjun-Sivasankar/clinical-rag-eval/milestones).
+**Status:** retrieval (M1), reranking (M2), the model server, the query-rewriting comparison, the
+answers to all 1,000 questions and the API in Docker are done. So are the RAGAS scores, for 30
+questions per pipeline. The validated LLM judge and a recorded Langfuse trace come next. The demo
+(`space/`) works locally, but isn't published. See the
+[milestones](https://github.com/Arjun-Sivasankar/clinical-rag-eval/milestones).
 
-## Results (retrieval, 1,000 PubMedQA questions, 62,249-abstract corpus)
+**On this page:** [How it works](#how-it-works) · [One question](#one-question-in-each-pipeline) ·
+[How it's measured](#how-its-measured) · [Search results](#search-results) ·
+[Answer results](#answer-quality-m3) · [Words used here](#words-used-here) ·
+[Technical details](#technical-details) · [Run it yourself](#reproduce) · [Layout](#layout)
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/how-it-works-dark.svg">
+  <img alt="Prepare once: PubMedQA abstracts are split into chunks, and Qdrant stores each chunk as words and as meaning. Each question, which can first be rewritten, then goes through hybrid search, the MedCPT reranker and a language model. The search and reranking get search scores. The model's answers are compared with the experts' labels and get RAGAS scores." src="docs/figures/how-it-works-light.svg">
+</picture>
+
+1. **Prepare once.** Each abstract is split into its sections, such as background, methods and
+   results. Long sections are split further. These pieces are called chunks. Qdrant, a search
+   database, stores each chunk in two ways: as **words** (BM25, which finds matching terms) and as
+   **meaning** (a dense vector, which can find similar text in different words).
+2. **Search.** Hybrid search uses both ways and combines the two lists. They can make different
+   mistakes, so each can find abstracts that the other misses. RRF and DBSF are two ways to
+   combine them: RRF uses the ranks, and DBSF uses the scores, adjusted to a similar scale.
+3. **Rerank.** Search is fast because it compares vectors that were worked out earlier. A
+   **cross-encoder** reads the question and an abstract together. That can be more accurate, but
+   it's slower, so it only checks the best results from the search. MedCPT is a cross-encoder
+   trained on PubMed searches.
+4. **Answer.** Qwen3-1.7B gets the question and the top three abstracts. It answers yes, no or
+   maybe, and explains why. It's also asked to cite the abstracts.
+5. **Optional: rewrite the question first.** A model turns the question into a short keyword
+   search. This is a common idea, but here it made the search worse.
+
+**Why these questions?** In PubMedQA, each of the 1,000 questions has a yes, no or maybe label
+from experts, and comes from one article. So there's exactly one right abstract to find, among
+62,249. That makes the search easy to score. It has limits too: see the [caveats](#caveats).
+
+## One question in each pipeline
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/one-question-dark.svg">
+  <img alt="Where the right abstract ranked for one real question. It isn't first with BM25, dense or hybrid search, but it's first with reranking, with or without query rewriting. The model's answer matches the experts' label and cites the right abstract." src="docs/figures/one-question-light.svg">
+</picture>
+
+Each row is a pipeline, and the blue square shows where the right abstract ranked. Only the top
+three abstracts go to the model, so with BM25 or hybrid search alone, it wouldn't have seen the
+right one. Dense search put it third, and reranking moved it to the top.
+
+This example was chosen because reranking helps. For some other questions, reranking makes the
+result worse. Only all the questions together show whether it helps overall.
+
+## How it's measured
+
+### Search
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/rank-scores-dark.svg">
+  <img alt="A table of what one question scores when its right abstract is at rank 1, 2, 5, 10 or 11. Recall at k is 1 if the rank is k or better, and 0 otherwise. MRR and nDCG fall step by step as the rank gets worse, and nDCG falls more slowly. All scores are 0 at rank 11." src="docs/figures/rank-scores-light.svg">
+</picture>
+
+- **Recall@1** is the main score: how often the right abstract is first. Recall@5 and Recall@10
+  show how often it's anywhere in the top 5 or 10.
+- **MRR@10** and **nDCG@10** also show how high it ranked, so rank 2 scores more than rank 9.
+- **Latency:** p50 is the median time, and 95% of questions took no longer than the p95 time.
+
+### Is a difference real, or could it be chance?
+
+Even with 1,000 questions, two pipelines can score differently by chance. Both pipelines get the
+same questions, so they're compared question by question:
+
+- **A 95% interval** from a paired bootstrap. It picks 1,000 questions at random many times, with
+  repeats, and works out the difference each time. The interval covers the middle 95% of those
+  differences. A wide interval means the result is less certain.
+- **An exact McNemar test** on Recall@1. It only looks at questions where one pipeline has the
+  right abstract first and the other doesn't. The more one-sided these are, the smaller the
+  p-value. A small p-value means chance alone would rarely give a split that's at least this
+  one-sided.
+- **The Holm adjustment.** With many comparisons, some will look clear just by chance. Holm raises
+  the p-values to allow for that. In the graph below, a difference is **clear** if its
+  adjusted p-value is below 0.05.
+
+A difference that isn't clear could still be real. These questions just don't show it clearly.
+
+### Answers
+
+- **Accuracy** is the share of answers with the same label as the experts'. **Macro-F1** works out
+  a score for each of yes, no and maybe, and then averages the three, so each one counts equally.
+  Both are compared with always saying "yes", the most common label. A useful system should beat
+  that.
+- **RAGAS** uses another language model, the evaluator, to score the text of each answer:
+  - **Faithfulness:** how much of the answer is supported by the abstracts the model got.
+  - **Context recall:** how much of the article's own conclusion (the reference answer) is
+    supported by those abstracts.
+  - **Answer correctness:** how close the answer is to that conclusion, both in its statements and
+    its overall meaning.
+
+  The evaluator can make mistakes too, and it hasn't been checked against experts. So these
+  scores are weaker evidence than the labels.
+
+## Search results
+
+These results cover 1,000 PubMedQA questions and 62,249 abstracts. `python -m clinical_rag.figures`
+draws the graphs and writes the points and the table under them, all from the saved results. The
+tests fail if any of them is out of date.
+
+<!-- retrieval-figures:start -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/quality-speed-laptop-dark.svg">
+  <img alt="Quality and speed on NVIDIA GeForce RTX 5060 Laptop GPU (8.0 GB), Windows-11-10.0.26200-SP0; device cuda, fp16: highest Recall@1: Hybrid DBSF + MedCPT cross-encoder, abstracts, 0.892, at 182 ms p95. First row (BM25 (Qdrant sparse, IDF)): 0.793, at 30 ms p95" src="docs/figures/quality-speed-laptop-light.svg">
+</picture>
+
+- **NVIDIA GeForce RTX 5060 Laptop GPU (8.0 GB), Windows-11-10.0.26200-SP0; device cuda, fp16:** highest Recall@1: Hybrid DBSF + MedCPT cross-encoder, abstracts, 0.892, at 182 ms p95. First row (BM25 (Qdrant sparse, IDF)): 0.793, at 30 ms p95.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/quality-speed-mac-dark.svg">
+  <img alt="Quality and speed on Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32: highest Recall@1: Hybrid DBSF + MedCPT cross-encoder, abstracts, 0.891, at 1229 ms p95. First row (BM25 (Qdrant sparse, IDF)): 0.793, at 16 ms p95" src="docs/figures/quality-speed-mac-light.svg">
+</picture>
+
+- **Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32:** highest Recall@1: Hybrid DBSF + MedCPT cross-encoder, abstracts, 0.891, at 1229 ms p95. First row (BM25 (Qdrant sparse, IDF)): 0.793, at 16 ms p95.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/not-first-dark.svg">
+  <img alt="How often the right abstract isn&#x27;t first. BM25: 207; Dense: 177; Hybrid DBSF: 158; Hybrid + MedCPT reranking: 109; Hybrid + reranking + query rewriting: 134" src="docs/figures/not-first-light.svg">
+</picture>
+
+| Pipeline (Mac) | First | Rank 2-5 | Rank 6-10 | Below rank 10, or not found |
+|---|---|---|---|---|
+| BM25 | 793 | 115 | 26 | 66 |
+| Dense | 823 | 126 | 16 | 35 |
+| Hybrid DBSF | 842 | 115 | 13 | 30 |
+| Hybrid + MedCPT reranking | 891 | 84 | 4 | 21 |
+| Hybrid + reranking + query rewriting | 866 | 98 | 8 | 28 |
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/differences-dark.svg">
+  <img alt="Recall@1 differences with 95% intervals. 6 of 13 are clear. In points: Hybrid RRF vs BM25: +3.6; Hybrid DBSF vs BM25: +5.0; Hybrid DBSF + MedCPT (chunks) vs Hybrid DBSF: +2.9; Hybrid DBSF + MedCPT (abstracts) vs Hybrid DBSF: +4.9; Hybrid DBSF + bge-reranker-base (chunks) vs Hybrid DBSF: -18.3; Hybrid DBSF + MedCPT (abstracts): rewriting vs none: -2.5" src="docs/figures/differences-light.svg">
+</picture>
+
+- **6 of the 13 differences are clear** (Holm-adjusted p below 0.05). In points of Recall@1:
+  - Hybrid RRF vs BM25: +3.6
+  - Hybrid DBSF vs BM25: +5.0
+  - Hybrid DBSF + MedCPT (chunks) vs Hybrid DBSF: +2.9
+  - Hybrid DBSF + MedCPT (abstracts) vs Hybrid DBSF: +4.9
+  - Hybrid DBSF + bge-reranker-base (chunks) vs Hybrid DBSF: -18.3
+  - Hybrid DBSF + MedCPT (abstracts): rewriting vs none: -2.5
+- **The rest aren't clear:** they could be chance. That doesn't prove there's no difference.
+<!-- retrieval-figures:end -->
+
+### Full tables
+
+<details>
+<summary>Show the tables</summary>
 
 <!-- results:start -->
 | Pipeline | Recall@1 | Recall@5 | Recall@10 | MRR@10 | nDCG@10 | Rerank p50 / p95 (ms) | End-to-end p50 / p95 (ms) |
@@ -41,6 +199,8 @@ Hardware: NVIDIA GeForce RTX 5060 Laptop GPU (8.0 GB), Windows-11-10.0.26200-SP0
 Hardware: Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32. Queries were rewritten by mlx-community/Qwen3-1.7B-bf16 (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX bf16) in an earlier run. Its saved time is added to the end-to-end time, so that total wasn't measured in one go. The rewriting may not reproduce exactly (see the README's caveats).
 <!-- results:end -->
 
+</details>
+
 Generated by `python -m clinical_rag.report` from `results/m1_retrieval.json`,
 `results/m2_rerank_*.json` and `results/m3_retrieval_mac.json`; per-query rankings are in
 `results/runs/`. Each table is from one machine, device and precision, so don't compare latencies
@@ -52,9 +212,12 @@ row).
 **Headline:** hybrid search + MedCPT reranking of parent abstracts raises Recall@1 from 0.793
 (BM25) and 0.843 (hybrid) to 0.892, at 182 ms p95 end to end on a laptop GPU.
 
-What the numbers say (paired bootstrap 95% CIs and exact McNemar tests on the per-query runs,
-in `results/m1_significance_*.json` and `results/m2_significance_*.json`; "Holm" is the McNemar
-p-value adjusted for the six comparisons of its family, in `results/m*_significance_holm.json`):
+### What the numbers say
+
+[How it's measured](#how-its-measured) explains the tests. The paired bootstrap intervals (CI) and
+exact McNemar tests on the per-query runs are in `results/m1_significance_*.json` and
+`results/m2_significance_*.json`. "Holm" is the McNemar p-value, adjusted for the comparisons of
+its family (`results/m*_significance_holm.json`).
 
 - **Hybrid clearly beats BM25:** hybrid DBSF +5.0 points of Recall@1 (CI [+3.0, +7.0], Holm
   p = 6e-6), hybrid RRF +3.6 (Holm p = 7e-4).
@@ -119,6 +282,28 @@ p-value adjusted for the six comparisons of its family, in `results/m*_significa
 
 ## Answer quality (M3)
 
+<!-- answer-figures:start -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/answers-dark.svg">
+  <img alt="The model&#x27;s answers against the experts&#x27; labels: accuracy 0.400, against 0.552 for always saying &quot;yes&quot;. Macro-F1 0.350, against 0.237. The model says maybe 470 times, and the experts 110 times. Both agree on maybe 49 times" src="docs/figures/answers-light.svg">
+</picture>
+
+- **Answers to all 1,000 questions:** accuracy 0.400, against 0.552 for always saying "yes". Macro-F1 0.350, against 0.237. The model says maybe 470 times, and the experts 110 times. Both agree on maybe 49 times.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/ragas-dark.svg">
+  <img alt="RAGAS differences from hybrid search with reranking. 10 of the 12 intervals clearly include 0. Hybrid + reranking + query rewriting, faithfulness: -0.104 (95% interval -0.21 to -0.01); Dense, answer correctness: +0.055 (95% interval -0.00 to +0.11). It misses 0 for 5 of 10 random seeds" src="docs/figures/ragas-light.svg">
+</picture>
+
+- **RAGAS differences from hybrid search + reranking:** 10 of the 12 intervals clearly include 0.
+- **Misses 0:** Hybrid + reranking + query rewriting, faithfulness: -0.104 (95% interval -0.21 to -0.01).
+- **Depends on the random seed:** Dense, answer correctness: +0.055 (95% interval -0.00 to +0.11). It misses 0 for 5 of 10 random seeds.
+- The intervals aren't adjusted for making 12 comparisons, so none of this is proof.
+<!-- answer-figures:end -->
+
+<details>
+<summary>Show the answer tables</summary>
+
 <!-- answers:start -->
 ### Answers to all questions
 
@@ -143,6 +328,8 @@ Recall@5, nDCG@10 and the retrieval p95 cover 1,000 questions (Apple M4 (16 GB),
 The RAGAS scores cover the first 30 questions in dataset order, the same ones in every row. Answers come from `mlx-community/Qwen3-1.7B-bf16` (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX bf16), with the top 3 abstracts. RAGAS 0.4.4; evaluator `mlx-community/Qwen3-4B-4bit` (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX 4-bit); embeddings `BAAI/bge-small-en-v1.5`. The evaluator hasn't been checked against experts. Every answer could be scored on all three. With 30 questions, small differences can be chance.
 <!-- answers:end -->
 
+</details>
+
 - **The answers are less accurate than always saying "yes".** Qwen3-1.7B's accuracy is 0.400, and
   always saying "yes" scores 0.552. Its macro-F1, which weighs the three labels equally, is
   higher: 0.350 against 0.237.
@@ -161,7 +348,7 @@ The RAGAS scores cover the first 30 questions in dataset order, the same ones in
 - **The RAGAS scores don't show a clear difference between hybrid + reranking and the other
   pipelines.** The other four were each compared with it on the same 30 questions, with a paired
   percentile bootstrap on each of the three scores. They weren't compared with each other. Of the
-  12 intervals, 10 include zero. Query rewriting's faithfulness is 0.104 lower (95% CI -0.21
+  12 intervals, 10 clearly include zero. Query rewriting's faithfulness is 0.104 lower (95% CI -0.21
   to -0.01). Dense search's answer correctness is 0.055 higher (0.00 to 0.11), but the lower end
   is so close to zero that it depends on the random seed: the interval excluded zero for 5 of 10
   seeds (`results/m3_ragas_bootstrap_seeds.json`). The intervals aren't adjusted for making 12
@@ -172,7 +359,26 @@ The RAGAS scores cover the first 30 questions in dataset order, the same ones in
   table. The number of questions (30) came from a timing sample (`results/m3_ragas_timing.json`),
   not from the scores. They're the first 30 in dataset order. Per-answer scores are in `results/m3_ragas_*.jsonl`.
 
-## How it works
+## Words used here
+
+| Word | Meaning |
+|---|---|
+| **RAG** | Retrieval-augmented generation: search for relevant text first, then have a language model answer using it. |
+| **Corpus, abstract, chunk** | The corpus is all the abstracts that are searched. A chunk is one piece of an abstract. |
+| **Gold abstract** | The one right abstract for a question: the one from the article that the question comes from. |
+| **PMID** | The number that identifies an article in PubMed. |
+| **BM25** | Keyword search. Rare words that match count more, and long texts don't win just by being long. |
+| **Dense vector, embedding** | A list of numbers that stands for a text's meaning. Similar texts get similar numbers. |
+| **Qdrant** | The database that stores the vectors and searches them. |
+| **Hybrid search, RRF, DBSF** | BM25 and dense search together. RRF combines the two lists by rank, and DBSF by score. |
+| **Cross-encoder, reranker** | A model that reads the question with each result and puts the results in a new order. |
+| **Query rewriting** | Turning the question into a different search query before searching. |
+| **Ablation** | Adding or removing one part at a time, to see what it changes. |
+| **Point** | One percentage point: from 0.80 to 0.81 is one point. |
+| **fp16, fp32, bf16, 4-bit** | How precisely a model's numbers are stored. Lower precision needs less memory, but can change the results a little. |
+| **CUDA, MPS, MLX** | How models use the GPU: CUDA on NVIDIA. On Apple computers, PyTorch uses MPS, and MLX is Apple's own library. |
+
+## Technical details
 
 - **Data:** the 1,000 expert-labelled PubMedQA questions (`pqa_labeled`) are the queries, each
   with one gold abstract. The corpus pools the abstracts of `pqa_labeled` + `pqa_unlabeled`
@@ -210,6 +416,7 @@ python -m clinical_rag.significance results/runs/m1_retrieval_bm25.jsonl \
   results/runs/m1_retrieval_dense.jsonl     # paired tests: base run, then compared runs
 python -m clinical_rag.significance holm results/m2_significance_vs_hybrid_dbsf.json  # Holm
 python -m clinical_rag.report               # results table -> results/summary.md and README
+python -m clinical_rag.figures              # graphs and findings -> docs/figures/ and README
 ```
 
 Or `make eval` (Git Bash or Linux/macOS). Use `.venv/bin/python` on Linux/macOS. Settings come
@@ -381,10 +588,11 @@ src/clinical_rag/   data.py chunking.py encoders.py index.py retrieve.py rerank.
                     metrics.py evaluate.py significance.py report.py cli.py
                     hardware.py generate.py server_bench.py rag.py ragas_eval.py judge.py
                     final.py prompts.py tracing.py langfuse_env.py demo.py
-                    api.py site.py
+                    api.py site.py figures.py
 results/            metrics JSON + Markdown per run, significance tests, summary.md,
                     runs/*.jsonl (gold rank and top 10 per query)
 docs/adr/           decisions with trade-offs
+docs/figures/       the README figures, in light and dark versions, and the example question
 space/              CPU demo: live search with a small index, and cached answers (not published)
 tests/              pytest suite (data, chunking, metrics, retrieval, reranking, significance)
 ```

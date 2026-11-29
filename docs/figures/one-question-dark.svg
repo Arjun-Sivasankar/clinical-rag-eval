@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 493" width="820" height="493" role="img" aria-label="One question in each pipeline">
+<rect width="820" height="493" rx="12" fill="#1a1a19"/>
+<text x="24.0" y="38" font-size="20" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">One real question in each pipeline</text>
+<text x="24.0" y="64" font-size="15" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">“Are there risk factors that increase the rate of staple line leakage in patients undergoing primary</text>
+<text x="24.0" y="84" font-size="15" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">sleeve gastrectomy for morbid obesity?”</text>
+<text x="24.0" y="122" font-size="14" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">Where the right abstract ranked (1 is the top):</text>
+<text x="24.0" y="157" font-size="13.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">BM25</text>
+<rect x="288" y="138" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="302.0" y="157" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">1</text>
+<rect x="322" y="138" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="336.0" y="157" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">2</text>
+<rect x="356" y="138" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="370.0" y="157" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">3</text>
+<rect x="390" y="138" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="404.0" y="157" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">4</text>
+<rect x="424" y="138" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="438.0" y="157" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">5</text>
+<rect x="458" y="138" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="472.0" y="157" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">6</text>
+<rect x="492" y="138" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="506.0" y="157" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">7</text>
+<rect x="526" y="138" width="28.0" height="28" rx="6" fill="#3987e5" stroke="none"/>
+<text x="540.0" y="157" font-size="13" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#ffffff">8</text>
+<rect x="560" y="138" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="574.0" y="157" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">9</text>
+<rect x="594" y="138" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="608.0" y="157" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">10</text>
+<text x="640.0" y="157" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">found at rank 8</text>
+<text x="24.0" y="195" font-size="13.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">Dense</text>
+<rect x="288" y="176" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="302.0" y="195" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">1</text>
+<rect x="322" y="176" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="336.0" y="195" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">2</text>
+<rect x="356" y="176" width="28.0" height="28" rx="6" fill="#3987e5" stroke="none"/>
+<text x="370.0" y="195" font-size="13" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#ffffff">3</text>
+<rect x="390" y="176" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="404.0" y="195" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">4</text>
+<rect x="424" y="176" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="438.0" y="195" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">5</text>
+<rect x="458" y="176" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="472.0" y="195" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">6</text>
+<rect x="492" y="176" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="506.0" y="195" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">7</text>
+<rect x="526" y="176" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="540.0" y="195" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">8</text>
+<rect x="560" y="176" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="574.0" y="195" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">9</text>
+<rect x="594" y="176" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="608.0" y="195" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">10</text>
+<text x="640.0" y="195" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">found at rank 3</text>
+<text x="24.0" y="233" font-size="13.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">Hybrid DBSF</text>
+<rect x="288" y="214" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="302.0" y="233" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">1</text>
+<rect x="322" y="214" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="336.0" y="233" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">2</text>
+<rect x="356" y="214" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="370.0" y="233" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">3</text>
+<rect x="390" y="214" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="404.0" y="233" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">4</text>
+<rect x="424" y="214" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="438.0" y="233" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">5</text>
+<rect x="458" y="214" width="28.0" height="28" rx="6" fill="#3987e5" stroke="none"/>
+<text x="472.0" y="233" font-size="13" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#ffffff">6</text>
+<rect x="492" y="214" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="506.0" y="233" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">7</text>
+<rect x="526" y="214" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="540.0" y="233" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">8</text>
+<rect x="560" y="214" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="574.0" y="233" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">9</text>
+<rect x="594" y="214" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="608.0" y="233" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">10</text>
+<text x="640.0" y="233" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">found at rank 6</text>
+<text x="24.0" y="271" font-size="13.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">Hybrid + MedCPT reranking</text>
+<rect x="288" y="252" width="28.0" height="28" rx="6" fill="#3987e5" stroke="none"/>
+<text x="302.0" y="271" font-size="13" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#ffffff">1</text>
+<rect x="322" y="252" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="336.0" y="271" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">2</text>
+<rect x="356" y="252" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="370.0" y="271" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">3</text>
+<rect x="390" y="252" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="404.0" y="271" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">4</text>
+<rect x="424" y="252" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="438.0" y="271" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">5</text>
+<rect x="458" y="252" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="472.0" y="271" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">6</text>
+<rect x="492" y="252" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="506.0" y="271" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">7</text>
+<rect x="526" y="252" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="540.0" y="271" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">8</text>
+<rect x="560" y="252" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="574.0" y="271" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">9</text>
+<rect x="594" y="252" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="608.0" y="271" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">10</text>
+<text x="640.0" y="271" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">found first</text>
+<text x="24.0" y="309" font-size="13.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">Hybrid + reranking + query rewriting</text>
+<rect x="288" y="290" width="28.0" height="28" rx="6" fill="#3987e5" stroke="none"/>
+<text x="302.0" y="309" font-size="13" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#ffffff">1</text>
+<rect x="322" y="290" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="336.0" y="309" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">2</text>
+<rect x="356" y="290" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="370.0" y="309" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">3</text>
+<rect x="390" y="290" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="404.0" y="309" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">4</text>
+<rect x="424" y="290" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="438.0" y="309" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">5</text>
+<rect x="458" y="290" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="472.0" y="309" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">6</text>
+<rect x="492" y="290" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="506.0" y="309" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">7</text>
+<rect x="526" y="290" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="540.0" y="309" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">8</text>
+<rect x="560" y="290" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="574.0" y="309" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">9</text>
+<rect x="594" y="290" width="28.0" height="28" rx="6" fill="#242423" stroke="none"/>
+<text x="608.0" y="309" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#8f8e87">10</text>
+<text x="640.0" y="309" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">found first</text>
+<rect x="24" y="338" width="772.0" height="72" rx="8" fill="#1d3350" stroke="#3987e5"/>
+<text x="40.0" y="366" font-size="14.5" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">Qwen3-1.7B-bf16&#x27;s answer, with reranking: “yes”</text>
+<circle cx="50.0" cy="388" r="10" fill="#0ca30c" stroke="none" stroke-width="2"/>
+<path d="M45 388l3.5 4l6.5 -8" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="68.0" y="393" font-size="13.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">the experts&#x27; label is “yes”</text>
+<circle cx="340.0" cy="388" r="10" fill="#0ca30c" stroke="none" stroke-width="2"/>
+<path d="M335 388l3.5 4l6.5 -8" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="358.0" y="393" font-size="13.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#f0efec">cites the right abstract (PMID 24748473)</text>
+<text x="24.0" y="436" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">Chosen because reranking helps here and the answer is right. It&#x27;s one example, not a typical result: most questions already</text>
+<text x="24.0" y="453" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">have the right abstract first. Search: Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32. Answer: Mac mini M4</text>
+<text x="24.0" y="470" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#c3c2b7">16 GB, MLX bf16. Question from PubMedQA (MIT licence).</text>
+</svg>

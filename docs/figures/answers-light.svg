@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 534" width="820" height="534" role="img" aria-label="The model&#x27;s answers against the experts&#x27; labels">
+<rect width="820" height="534" rx="12" fill="#fcfcfb"/>
+<text x="24.0" y="38" font-size="20" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">The model&#x27;s answers against the experts&#x27; labels</text>
+<text x="24.0" y="62" font-size="14.0" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">1,000 questions. Each row is an expert label, and each square shows how many of its questions got that answer. A</text>
+<text x="24.0" y="81" font-size="14.0" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">stronger blue means a larger share of the row.</text>
+<text x="380.0" y="114" font-size="13.5" font-weight="600" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#52514e">The model&#x27;s answer</text>
+<text x="206.0" y="136" font-size="13.5" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#0b0b0b">yes</text>
+<text x="322.0" y="136" font-size="13.5" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#0b0b0b">no</text>
+<text x="438.0" y="136" font-size="13.5" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#0b0b0b">maybe</text>
+<text x="554.0" y="136" font-size="13.5" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#0b0b0b">no label</text>
+<text x="24.0" y="167" font-size="13.5" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Expert: yes</text>
+<text x="24.0" y="184" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">552 questions</text>
+<rect x="150" y="146" width="112.0" height="46" rx="6" fill="#89aedb" stroke="#e4e3df"/>
+<text x="206.0" y="175" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#0b0b0b">294</text>
+<circle cx="244.0" cy="169" r="10" fill="#0ca30c" stroke="none" stroke-width="2"/>
+<path d="M239 169l3.5 4l6.5 -8" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="266" y="146" width="112.0" height="46" rx="6" fill="#f5f8f9" stroke="#e4e3df"/>
+<text x="322.0" y="175" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#0b0b0b">17</text>
+<rect x="382" y="146" width="112.0" height="46" rx="6" fill="#a4c0e3" stroke="#e4e3df"/>
+<text x="438.0" y="175" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#0b0b0b">225</text>
+<rect x="498" y="146" width="112.0" height="46" rx="6" fill="#f6f8f9" stroke="#e4e3df"/>
+<text x="554.0" y="175" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#0b0b0b">16</text>
+<text x="628.0" y="174" font-size="13.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">294 of 552 right (53%)</text>
+<text x="24.0" y="219" font-size="13.5" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Expert: no</text>
+<text x="24.0" y="236" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">338 questions</text>
+<rect x="150" y="198" width="112.0" height="46" rx="6" fill="#ceddee" stroke="#e4e3df"/>
+<text x="206.0" y="227" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#0b0b0b">72</text>
+<rect x="266" y="198" width="112.0" height="46" rx="6" fill="#d8e3f1" stroke="#e4e3df"/>
+<text x="322.0" y="227" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#0b0b0b">57</text>
+<circle cx="360.0" cy="221" r="10" fill="#0ca30c" stroke="none" stroke-width="2"/>
+<path d="M355 221l3.5 4l6.5 -8" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="382" y="198" width="112.0" height="46" rx="6" fill="#7fa7d8" stroke="#e4e3df"/>
+<text x="438.0" y="227" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#0b0b0b">196</text>
+<rect x="498" y="198" width="112.0" height="46" rx="6" fill="#f4f6f9" stroke="#e4e3df"/>
+<text x="554.0" y="227" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#0b0b0b">13</text>
+<text x="628.0" y="226" font-size="13.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">57 of 338 right (17%)</text>
+<text x="24.0" y="271" font-size="13.5" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Expert: maybe</text>
+<text x="24.0" y="288" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">110 questions</text>
+<rect x="150" y="250" width="112.0" height="46" rx="6" fill="#9ebce1" stroke="#e4e3df"/>
+<text x="206.0" y="279" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#0b0b0b">48</text>
+<rect x="266" y="250" width="112.0" height="46" rx="6" fill="#ecf1f7" stroke="#e4e3df"/>
+<text x="322.0" y="279" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#0b0b0b">8</text>
+<rect x="382" y="250" width="112.0" height="46" rx="6" fill="#9cbbe0" stroke="#e4e3df"/>
+<text x="438.0" y="279" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#0b0b0b">49</text>
+<circle cx="476.0" cy="273" r="10" fill="#0ca30c" stroke="none" stroke-width="2"/>
+<path d="M471 273l3.5 4l6.5 -8" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="498" y="250" width="112.0" height="46" rx="6" fill="#f2f5f8" stroke="#e4e3df"/>
+<text x="554.0" y="279" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#0b0b0b">5</text>
+<text x="628.0" y="278" font-size="13.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">49 of 110 right (45%)</text>
+<text x="24.0" y="326" font-size="14.5" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Compared with always giving the most common answer</text>
+<text x="24.0" y="366" font-size="13.5" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Accuracy</text>
+<text x="290.0" y="355" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="end" fill="#0b0b0b">The model</text>
+<path d="M302 340h164.0q4 0 4 4v10q0 4 -4 4h-164.0z" fill="#2a78d6"/>
+<text x="478.0" y="354" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">0.400</text>
+<text x="290.0" y="375" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="end" fill="#0b0b0b">Always saying “yes”</text>
+<path d="M302 360h227.8q4 0 4 4v10q0 4 -4 4h-227.8z" fill="#8a8983"/>
+<text x="541.8" y="374" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">0.552</text>
+<text x="24.0" y="420" font-size="13.5" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Macro-F1</text>
+<text x="290.0" y="409" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="end" fill="#0b0b0b">The model</text>
+<path d="M302 394h142.9q4 0 4 4v10q0 4 -4 4h-142.9z" fill="#2a78d6"/>
+<text x="456.9" y="408" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">0.350</text>
+<text x="290.0" y="429" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="end" fill="#0b0b0b">Always saying “yes”</text>
+<path d="M302 414h95.6q4 0 4 4v10q0 4 -4 4h-95.6z" fill="#8a8983"/>
+<text x="409.6" y="428" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">0.237</text>
+<line x1="302.0" y1="340" x2="302.0" y2="434" stroke="#c9c8c2" stroke-width="1.0" stroke-linecap="round"/>
+<text x="24.0" y="460" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">The bars start at 0, and the best score is 1. Accuracy is the share of right answers. Macro-F1 weighs the three labels</text>
+<text x="24.0" y="477" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">equally. “No label” means the answer had no usable label, so it counts as wrong. Model: mlx-community/Qwen3-1.7B-bf16, Mac</text>
+<text x="24.0" y="494" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">mini M4 16 GB, MLX bf16 (mlx-lm 0.32.2, mlx 0.32.5). It got the top 3 abstracts after reranking. Search: Apple M4 (16 GB),</text>
+<text x="24.0" y="511" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">macOS-26.3.1-arm64-arm-64bit; device mps, fp32.</text>
+</svg>

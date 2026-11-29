@@ -61,8 +61,9 @@ eval-rerank:      ## M2: + cross-encoder rerank of chunks / parent abstracts -> 
 	$(PY) -m clinical_rag.cli eval-retrieval $(RERANK_SYSTEMS) \
 		--reranker BAAI/bge-reranker-base --name m2_rerank_bge-reranker-base
 
-report:           ## results table -> results/summary.md and the README
+report:           ## results -> results/summary.md, and the README tables and figures
 	$(PY) -m clinical_rag.report
+	$(PY) -m clinical_rag.figures
 
 site:             ## results page -> site/index.html (deployed to GitHub Pages by CI)
 	$(PY) -m clinical_rag.site
