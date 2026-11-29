@@ -1,4 +1,4 @@
-# Services for clinical-rag-eval. M1: Qdrant. Langfuse and the API join in M4.
+# Services for clinical-rag-eval: Qdrant, and the API in front of it.
 services:
   qdrant:
     image: qdrant/qdrant:v1.20.0
@@ -15,5 +15,31 @@ services:
       - qdrant_data:/qdrant/storage
     restart: unless-stopped
 
+  api:
+    build: .
+    # Localhost only, like Qdrant: the API has no login. Not 8000, which is often taken.
+    ports:
+      - "127.0.0.1:8088:8088"
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      CRAG_DATA_DIR: /data
+      CRAG_DEVICE: cpu
+      HF_HOME: /cache/huggingface
+      FASTEMBED_CACHE_PATH: /cache/fastembed
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      # `/answer` needs a model server and returns 503 without one. For `make serve-mlx` on the
+      # same Mac, use http://host.docker.internal:8081/v1
+      CRAG_LLM_BASE_URL: ${CRAG_LLM_BASE_URL:-}
+      CRAG_LLM_MODEL: ${CRAG_LLM_MODEL:-mlx-community/Qwen3-1.7B-bf16}
+    volumes:
+      # From `crag prepare` and `crag index`: the abstracts and the BM25 settings of the index.
+      - ${CRAG_DATA_DIR:-./data}:/data:ro
+      # Models are downloaded here on first use. Set it to a folder to keep them elsewhere.
+      - ${CRAG_MODEL_CACHE:-model_cache}:/cache
+    depends_on:
+      - qdrant
+    mem_limit: 3g
+
 volumes:
   qdrant_data:
+  model_cache:
