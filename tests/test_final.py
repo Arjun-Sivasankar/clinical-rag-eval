@@ -122,6 +122,7 @@ def test_ablation_joins_each_row_with_its_own_runs(results):
     assert "1,000 questions (Apple M4 (16 GB), macOS; device mps, fp32)" in text
     assert "first 30 questions" in text and "evaluator `evaluator!`" in text
     assert "Answers come from `model!`" in text
+    assert "(k/30)" in text and "Every answer could be scored" not in text
 
 
 @pytest.mark.parametrize("key", SHARED)
@@ -253,3 +254,11 @@ def test_only_the_marked_block_is_replaced():
     readme = f"a\n{START}\nold\n{END}\nb\n{ANSWERS[0]}\nold\n{ANSWERS[1]}\nc\n"
     out = splice(readme, "new\n", ANSWERS)
     assert out == f"a\n{START}\nold\n{END}\nb\n{ANSWERS[0]}\nnew\n{ANSWERS[1]}\nc\n"
+
+
+def test_caption_when_every_answer_was_scored(results):
+    for _, _, name in ROWS:
+        _change(results, name, part="summary", context_recall_failed=0)
+    text = build(results)
+    assert "Every answer could be scored on all three." in text and "(k/30)" not in text
+    assert "(27/30)" not in text

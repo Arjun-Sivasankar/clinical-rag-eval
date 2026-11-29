@@ -1,0 +1,25 @@
+{
+  "generations": "m3_generate_hybrid",
+  "generations_sha256": "bb081b5ad4c75aa4",
+  "queries_sha256": "9cc1e5374f500ec4",
+  "docs_sha256": "6348f3c18f738177",
+  "evaluator": "mlx-community/Qwen3-4B-4bit",
+  "evaluator_revision": "4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25",
+  "evaluator_thinking": false,
+  "evaluator_stop": [
+    "<|endoftext|>"
+  ],
+  "evaluator_max_tokens": 1024,
+  "concurrency": 1,
+  "evaluator_backend": "mlx-lm 0.32.2, mlx 0.32.5",
+  "evaluator_hardware": "Mac mini M4 16 GB, MLX 4-bit",
+  "embeddings": "BAAI/bge-small-en-v1.5",
+  "embeddings_device": "mps",
+  "ragas": "0.4.4",
+  "packages": {
+    "instructor": "1.18.0",
+    "openai": "3.60.0",
+    "sentence-transformers": "6.3.0",
+    "torch": "2.11.0"
+  }
+}

@@ -30,3 +30,17 @@ Pipeline: `hybrid_dbsf+rerank_parent` (ncbi/MedCPT-Cross-Encoder), top 3 abstrac
 | Questions | Accuracy | Macro-F1 | Accuracy / macro-F1 of always saying "yes" | Gold abstract in the context | Cites the gold abstract | No label found | Generation p50 / p95 (s) |
 |---|---|---|---|---|---|---|---|
 | 1,000 | 0.400 | 0.350 | 0.552 / 0.237 | 0.969 | 0.591 | 34 | 6.6 / 9.5 |
+
+### Final ablation with RAGAS
+
+| Pipeline | Recall@5 | nDCG@10 | Faithfulness | Context recall | Answer correctness | Retrieval p95 (ms) |
+|---|---|---|---|---|---|---|
+| BM25 | 0.908 | 0.865 | 0.750 | 0.761 | 0.584 | 16 |
+| Dense | 0.949 | 0.899 | 0.726 | 0.747 | 0.609 | 32 |
+| Hybrid DBSF | 0.957 | 0.911 | 0.783 | 0.744 | 0.563 | 29 |
+| Hybrid + MedCPT reranking | 0.975 | 0.942 | 0.776 | 0.789 | 0.553 | 1229 |
+| Hybrid + reranking + query rewriting | 0.964 | 0.926 | 0.672 | 0.789 | 0.558 | 1976 |
+
+Recall@5, nDCG@10 and the retrieval p95 cover 1,000 questions (Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32). The p95 doesn't include generating the answer. For the last row, it includes the rewriting time, which was measured separately and then added.
+
+The RAGAS scores cover the first 30 questions in dataset order, the same ones in every row. Answers come from `mlx-community/Qwen3-1.7B-bf16` (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX bf16), with the top 3 abstracts. RAGAS 0.4.4; evaluator `mlx-community/Qwen3-4B-4bit` (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX 4-bit); embeddings `BAAI/bge-small-en-v1.5`. The evaluator hasn't been checked against experts. Every answer could be scored on all three. With 30 questions, small differences can be chance.

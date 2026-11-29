@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "model": "mlx-community/Qwen3-1.7B-bf16",
+    "model_revision": "9cd6692855d3e06772228e9a962b2606359b2d24",
+    "backend": "mlx-lm 0.32.2, mlx 0.32.5",
+    "generator_hardware": "Mac mini M4 16 GB, MLX bf16",
+    "system": "bm25",
+    "top_k": 3,
+    "max_tokens": 256,
+    "stop": [
+      "<|endoftext|>"
+    ],
+    "prompt_sha256": "ec6fdc37c2bcde00",
+    "queries_sha256": "9cc1e5374f500ec4",
+    "docs_sha256": "6348f3c18f738177",
+    "retrieval": "saved: m3_retrieval_mac_bm25.jsonl",
+    "retrieval_sha256": "07de1c881284e30c",
+    "retrieval_hardware": "Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32",
+    "reranker": null,
+    "rewrites": null,
+    "dense_model": "BAAI/bge-small-en-v1.5",
+    "bm25_avg_len": 42.41540661838354,
+    "finished_utc": "2026-11-29T12:02:31+00:00"
+  },
+  "summary": {
+    "n": 30,
+    "accuracy": 0.26666666666666666,
+    "macro_f1": 0.2338709677419355,
+    "unparsed": 1,
+    "empty_replies": 0,
+    "special_token_replies": 0,
+    "special_token_rewrites": 0,
+    "pred_counts": {
+      "yes": 10,
+      "no": 1,
+      "maybe": 18
+    },
+    "gold_in_context": 0.8666666666666667,
+    "cites_gold": 0.43333333333333335,
+    "recall@1": 0.8,
+    "recall@5": 0.9,
+    "recall@10": 0.9333333333333333,
+    "mrr@10": 0.8472222222222222,
+    "ndcg@10": 0.8682914417441444,
+    "latency_ms": {
+      "generate": {
+        "p50": 6131.916020996869,
+        "p95": 8895.668379380364
+      }
+    }
+  }
+}

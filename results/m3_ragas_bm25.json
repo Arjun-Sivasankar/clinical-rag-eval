@@ -1,0 +1,73 @@
+{
+  "meta": {
+    "generations": "m3_generate_bm25",
+    "generations_sha256": "d921a32193f28318",
+    "queries_sha256": "9cc1e5374f500ec4",
+    "docs_sha256": "6348f3c18f738177",
+    "evaluator": "mlx-community/Qwen3-4B-4bit",
+    "evaluator_revision": "4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25",
+    "evaluator_thinking": false,
+    "evaluator_stop": [
+      "<|endoftext|>"
+    ],
+    "evaluator_max_tokens": 1024,
+    "concurrency": 1,
+    "evaluator_backend": "mlx-lm 0.32.2, mlx 0.32.5",
+    "evaluator_hardware": "Mac mini M4 16 GB, MLX 4-bit",
+    "embeddings": "BAAI/bge-small-en-v1.5",
+    "embeddings_device": "mps",
+    "ragas": "0.4.4",
+    "packages": {
+      "instructor": "1.18.0",
+      "openai": "3.60.0",
+      "sentence-transformers": "6.3.0",
+      "torch": "2.11.0"
+    },
+    "question_ids": [
+      "21645374",
+      "16418930",
+      "9488747",
+      "17208539",
+      "10808977",
+      "23831910",
+      "26037986",
+      "26852225",
+      "17113061",
+      "10966337",
+      "25432938",
+      "18847643",
+      "18239988",
+      "25957366",
+      "24866606",
+      "26578404",
+      "11729377",
+      "17096624",
+      "22694248",
+      "22990761",
+      "19394934",
+      "11481599",
+      "21669959",
+      "23806388",
+      "17919952",
+      "10966943",
+      "23690198",
+      "17940352",
+      "20537205",
+      "28707539"
+    ],
+    "finished_utc": "2026-11-29T12:46:40+00:00"
+  },
+  "summary": {
+    "n": 30,
+    "faithfulness": 0.7498677248677249,
+    "faithfulness_failed": 0,
+    "context_recall": 0.7611111111111111,
+    "context_recall_failed": 0,
+    "answer_correctness": 0.5840072491303048,
+    "answer_correctness_failed": 0,
+    "seconds_per_sample": {
+      "p50": 65.22,
+      "p95": 78.78099999999999
+    }
+  }
+}
