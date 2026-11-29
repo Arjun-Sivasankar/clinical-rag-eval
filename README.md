@@ -271,10 +271,13 @@ make langfuse-down
 
 - **Only this machine:** traces hold questions and abstracts, so any other host is refused. The
   Langfuse SDK sends to Langfuse's cloud if no address is set, so the address is required.
+  Proxies and redirects aren't used, and other OpenTelemetry tools in the process don't get
+  these traces.
 - **No default secrets:** `make langfuse-env` writes random ones, and Compose won't start without
-  them. Only the web page has a port, on localhost, and Langfuse's usage telemetry is off.
+  them. Only the web page has a port, on localhost, and Langfuse's usage telemetry is off. The
+  other services are on an internal network with no way out.
 - **Pinned prompts:** a pinned version that can't be fetched is an error. The local prompt is
-  never used in its place.
+  never used in its place. The judge only runs in evaluations, so its prompt can't be pinned.
 - To open the web page, create a local user on it. Not checked yet: this Compose file hasn't been
   started. The tests check the spans with the real SDK, without a server.
 

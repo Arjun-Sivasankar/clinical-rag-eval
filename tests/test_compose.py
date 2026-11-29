@@ -56,18 +56,25 @@ def test_ports_are_localhost_only(path):
 
 def test_langfuse_has_no_default_secrets_open_services_or_telemetry():
     text = (REPO_ROOT / "docker-compose.langfuse.yml").read_text(encoding="utf-8")
-    services = yaml.safe_load(text)["services"]
+    compose = yaml.safe_load(text)
+    services = compose["services"]
+    assert compose["networks"]["internal"] == {"internal": True}
     assert [name for name, s in services.items() if "ports" in s] == ["langfuse-web"]
     for name, service in services.items():
         assert "@sha256:" in service["image"], f"{name} isn't pinned"
         assert service["mem_limit"] and "restart" not in service
+        extra = ["web"] if name == "langfuse-web" else []
+        assert service["networks"] == ["internal", *extra]
     for name in ("langfuse-web", "langfuse-worker"):
         assert services[name]["environment"]["TELEMETRY_ENABLED"] == "false"
     # every variable is required (":?"), so nothing starts with an empty or default secret
     used = re.findall(r"[$][{](\w+)([^}]*)[}]", text)
     assert used and all(rest.startswith(":?") for _, rest in used)
     example = (REPO_ROOT / ".env.langfuse.example").read_text(encoding="utf-8")
-    assert {name for name, _ in used} <= set(re.findall(r"^(\w+)=", example, re.M))
+    # empty, so that Compose refuses a copy of the example file
+    values = dict(re.findall(r"^(\w+)=(.*)$", example, re.M))
+    assert {name for name, _ in used} <= set(values)
+    assert all(values[name] == "" for name, _ in used)
     assert ".env.langfuse" in (REPO_ROOT / ".gitignore").read_text("utf-8").splitlines()
 
 

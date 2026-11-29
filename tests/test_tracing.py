@@ -5,6 +5,8 @@ without the `tracing` extra.
 """
 
 import json
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import httpx
 import pytest
@@ -185,3 +187,99 @@ def test_pinned_prompts_are_used_with_tracing_off(retriever):  # noqa: F811
     )
     assert pipe.run("Does aspirin increase bleeding risk?")["label"] == "no"
     assert seen[0][0]["content"].startswith("PINNED Does aspirin")
+
+
+@pytest.fixture
+def server():
+    """start(status, headers) -> (port, list of requests). Local servers only."""
+    running = []
+
+    def start(status=200, headers=()):
+        seen: list = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def _handle(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                received = {k.lower(): v for k, v in self.headers.items()}
+                seen.append((self.command, self.path, received))
+                self.send_response(status)
+                for key, value in headers:
+                    self.send_header(key, value)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            do_GET = do_POST = do_CONNECT = _handle
+
+            def log_message(self, *args):
+                pass
+
+        http = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=http.serve_forever, daemon=True).start()
+        running.append(http)
+        return http.server_port, seen
+
+    yield start
+    for http in running:
+        http.shutdown()
+        http.server_close()
+
+
+def _send_everything(port, key):
+    """Send one trace and ask for one prompt, as the real client does."""
+    env = {**ENV, "LANGFUSE_PUBLIC_KEY": key, "LANGFUSE_BASE_URL": f"http://127.0.0.1:{port}"}
+    client = make_client(env)
+    with LangfuseTracer(client).span("rag", input="secret question"):
+        pass
+    client.flush()
+    with pytest.raises(Exception):  # noqa: B017  - the fake server has no prompts
+        client.get_prompt("crag-answer", version=1, type="chat", max_retries=0)
+    client.shutdown()
+
+
+def test_traces_and_prompts_never_use_a_proxy(server, monkeypatch):
+    pytest.importorskip("langfuse")
+    proxy_port, proxied = server()
+    port, seen = server()
+    for name in ("HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.setenv(name, f"http://127.0.0.1:{proxy_port}")
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    _send_everything(port, "pk-lf-proxy-test")
+    assert proxied == []
+    assert "/api/public/otel/v1/traces" in [path for _, path, _ in seen]
+    assert any("/prompts/" in path for _, path, _ in seen)
+    (headers,) = [h for _, path, h in seen if path.endswith("/traces")]
+    assert headers["authorization"].startswith("Basic ")
+    assert headers["x-langfuse-ingestion-version"] == "4"
+
+
+@pytest.mark.parametrize("status", [302, 307, 308])
+def test_traces_and_prompts_never_follow_a_redirect(server, status):
+    pytest.importorskip("langfuse")
+    elsewhere_port, elsewhere = server()
+    port, seen = server(status, [("Location", f"http://127.0.0.1:{elsewhere_port}/x")])
+    _send_everything(port, f"pk-lf-redirect-test-{status}")
+    assert any(path.endswith("/traces") for _, path, _ in seen)
+    assert any("/prompts/" in path for _, path, _ in seen)
+    assert elsewhere == []
+
+
+def test_other_exporters_in_the_process_get_no_traces(server):
+    """A tool such as opentelemetry-instrument may export everything from the global provider."""
+    pytest.importorskip("langfuse")
+    from opentelemetry import trace
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    other = InMemorySpanExporter()
+    if not isinstance(trace.get_tracer_provider(), TracerProvider):
+        trace.set_tracer_provider(TracerProvider())
+    trace.get_tracer_provider().add_span_processor(SimpleSpanProcessor(other))
+    with trace.get_tracer("test").start_as_current_span("unrelated"):
+        pass
+    assert [s.name for s in other.get_finished_spans()] == ["unrelated"]  # it does listen
+    port, seen = server()
+    _send_everything(port, "pk-lf-provider-test")
+    assert any(path.endswith("/traces") for _, path, _ in seen)
+    assert [s.name for s in other.get_finished_spans()] == ["unrelated"]

@@ -37,6 +37,8 @@ langfuse-env:     ## write random secrets to .env.langfuse (keeps an existing fi
 
 langfuse: langfuse-env  ## start the local Langfuse on http://127.0.0.1:3000
 	$(LANGFUSE) up -d
+	curl -sf --retry 60 --retry-delay 3 --retry-all-errors -o /dev/null \
+		http://127.0.0.1:3000/api/public/health && echo "Langfuse is ready"
 
 langfuse-down:    ## stop Langfuse and remove its containers; the data stays in its volumes
 	$(LANGFUSE) down

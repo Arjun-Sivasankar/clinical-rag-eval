@@ -9,7 +9,7 @@
 name: crag-langfuse
 
 x-langfuse-env: &langfuse-env
-  NEXTAUTH_URL: http://localhost:3000
+  NEXTAUTH_URL: http://127.0.0.1:3000
   DATABASE_URL: postgresql://postgres:${LANGFUSE_POSTGRES_PASSWORD:?run make langfuse-env}@postgres:5432/postgres
   SALT: ${LANGFUSE_SALT:?run make langfuse-env}
   ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:?run make langfuse-env}
@@ -58,19 +58,25 @@ services:
       <<: *langfuse-env
       NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:?run make langfuse-env}
       # Creates an empty project with these API keys, but no user. To open the web page, create
-      # a local user there yourself.
+      # a local user there yourself. New users get access to the project.
+      LANGFUSE_DEFAULT_ORG_ID: clinical-rag-eval
+      LANGFUSE_DEFAULT_ORG_ROLE: MEMBER
+      LANGFUSE_DEFAULT_PROJECT_ID: clinical-rag-eval
+      LANGFUSE_DEFAULT_PROJECT_ROLE: MEMBER
       LANGFUSE_INIT_ORG_ID: clinical-rag-eval
       LANGFUSE_INIT_ORG_NAME: clinical-rag-eval
       LANGFUSE_INIT_PROJECT_ID: clinical-rag-eval
       LANGFUSE_INIT_PROJECT_NAME: clinical-rag-eval
       LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?run make langfuse-env}
       LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?run make langfuse-env}
+    networks: [internal, web]
     mem_limit: 1200m
 
   langfuse-worker:
     image: docker.langfuse.com/langfuse/langfuse-worker:4.88.0@sha256:952869378c3fbb322be31d3aeec85034125ff02e3ab26fbb30b3c38d4b25a944
     depends_on: *depends-on
     environment: *langfuse-env
+    networks: [internal]
     mem_limit: 1g
 
   clickhouse:
@@ -88,6 +94,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+    networks: [internal]
     mem_limit: 1500m
 
   minio:
@@ -104,6 +111,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+    networks: [internal]
     mem_limit: 400m
 
   redis:
@@ -116,6 +124,7 @@ services:
       interval: 5s
       timeout: 10s
       retries: 20
+    networks: [internal]
     mem_limit: 256m
 
   postgres:
@@ -133,7 +142,15 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+    networks: [internal]
     mem_limit: 400m
+
+networks:
+  # No way out of this network, for example for crash reports or update checks. Only the web
+  # page also joins a normal network, because a published port needs one.
+  internal:
+    internal: true
+  web:
 
 volumes:
   postgres_data:

@@ -80,6 +80,9 @@ JUDGE = Prompt(
     ),
 )
 LOCAL = {p.name: p for p in (ANSWER, REWRITE, JUDGE)}
+# The API uses these two. The judge only runs in evaluations, always with its local
+# prompt, so it can't be pinned.
+PINNABLE = (ANSWER.name, REWRITE.name)
 
 
 def pinned_versions(env: Mapping[str, str] | None = None) -> dict[str, int]:
@@ -88,10 +91,10 @@ def pinned_versions(env: Mapping[str, str] | None = None) -> dict[str, int]:
     versions: dict[str, int] = {}
     for item in filter(None, (x.strip() for x in text.split(","))):
         name, sep, version = (x.strip() for x in item.partition("="))
-        if name not in LOCAL or not sep or not version.isdecimal() or int(version) < 1:
+        if name not in PINNABLE or not sep or not version.isdecimal() or int(version) < 1:
             raise ValueError(
                 f"CRAG_PROMPT_VERSIONS: {item!r} isn't name=version with a name from "
-                f"{sorted(LOCAL)}"
+                f"{sorted(PINNABLE)}"
             )
         if name in versions:
             raise ValueError(f"CRAG_PROMPT_VERSIONS lists {name} twice")
@@ -110,6 +113,9 @@ def load_prompts(client: Any = None, env: Mapping[str, str] | None = None) -> di
             raise ValueError(f"Langfuse didn't return {name} version {version}")
         messages = tuple((m["role"], m["content"]) for m in found.prompt)
         prompt = Prompt(name, messages, version, found)
+        rest = [_VARIABLE.sub("", text) for _, text in messages]
+        if any("{{" in text or "}}" in text for text in rest):
+            raise ValueError(f"{name} version {version} has a {{{{...}}}} that isn't a variable")
         if prompt.variables != LOCAL[name].variables:
             raise ValueError(
                 f"{name} version {version} uses {sorted(prompt.variables)}, not "
@@ -120,7 +126,7 @@ def load_prompts(client: Any = None, env: Mapping[str, str] | None = None) -> di
 
 
 def push_local_prompts(client: Any) -> dict[str, int]:
-    """Save each local prompt in Langfuse as a new version, and return the versions. Langfuse
+    """Save the local prompts that can be pinned as new versions, and return the versions. Langfuse
     numbers them; nothing changes which version is used (that takes a pin)."""
     return {
         p.name: client.create_prompt(
@@ -128,5 +134,5 @@ def push_local_prompts(client: Any) -> dict[str, int]:
             type="chat",
             prompt=[{"role": role, "content": text} for role, text in p.messages],
         ).version
-        for p in LOCAL.values()
+        for p in (ANSWER, REWRITE)
     }

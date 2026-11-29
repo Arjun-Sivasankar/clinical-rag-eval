@@ -61,9 +61,42 @@ def check_local(url: str) -> str:
     return url
 
 
+def _exporter(base_url: str, public_key: str, secret_key: str) -> Any:
+    """Like the SDK's own exporter, but it ignores proxy settings and follows no redirects."""
+    import base64
+
+    import requests
+    from langfuse import __version__
+    from opentelemetry.exporter.otlp.proto.http import Compression
+    from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+
+    session = requests.Session()
+    session.trust_env = False  # no HTTP_PROXY, and no ~/.netrc
+    session.max_redirects = 0  # a redirect is an error
+    login = base64.b64encode(f"{public_key}:{secret_key}".encode()).decode()
+    return OTLPSpanExporter(
+        endpoint=f"{base_url.rstrip('/')}/api/public/otel/v1/traces",
+        headers={
+            "Authorization": f"Basic {login}",
+            "x-langfuse-sdk-name": "python",
+            "x-langfuse-sdk-version": __version__,
+            "x-langfuse-public-key": public_key,
+            "x-langfuse-ingestion-version": "4",
+        },
+        timeout=10,
+        compression=Compression.Gzip,
+        session=session,
+    )
+
+
 def make_client(env: Mapping[str, str] | None = None, **options: Any) -> Any | None:
     """A Langfuse client for the local server, or None if tracing isn't configured. A partly
-    configured one is an error. `options` go to the client (used by the tests)."""
+    configured one is an error. `options` replace parts of the client (used by the tests).
+
+    - Nothing uses a proxy or follows a redirect, so traces and prompts stay on this machine.
+    - The client has its own trace provider, so other OpenTelemetry exporters in the same
+      process don't receive its traces.
+    """
     env = os.environ if env is None else env
     # LANGFUSE_HOST is the SDK's older name for the address. It isn't used here, and refusing it
     # avoids confusion about where traces would go.
@@ -77,10 +110,23 @@ def make_client(env: Mapping[str, str] | None = None, **options: Any) -> Any | N
         raise ValueError(f"tracing needs {', '.join(KEYS)} and LANGFUSE_BASE_URL together")
     check_local(base_url)
 
+    import httpx
     from langfuse import Langfuse
+    from opentelemetry.sdk.trace import TracerProvider
 
     public_key, secret_key = keys
-    return Langfuse(public_key=public_key, secret_key=secret_key, base_url=base_url, **options)
+    defaults = {
+        "httpx_client": httpx.Client(timeout=10, trust_env=False, follow_redirects=False),
+        "tracer_provider": TracerProvider(),
+    }
+    if "span_exporter" not in options:
+        defaults["span_exporter"] = _exporter(base_url, public_key, secret_key)
+    return Langfuse(
+        public_key=public_key,
+        secret_key=secret_key,
+        base_url=base_url,
+        **{**defaults, **options},
+    )
 
 
 def make_tracer(client: Any | None) -> Tracer:

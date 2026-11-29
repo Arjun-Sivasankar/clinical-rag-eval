@@ -46,12 +46,20 @@ def test_render_needs_exactly_its_variables(values):
 
 def test_pinned_versions():
     assert pinned_versions({}) == {}
-    env = {"CRAG_PROMPT_VERSIONS": " crag-answer=3 , crag-judge = 1,"}
-    assert pinned_versions(env) == {"crag-answer": 3, "crag-judge": 1}
+    env = {"CRAG_PROMPT_VERSIONS": " crag-answer=3 , crag-rewrite = 1,"}
+    assert pinned_versions(env) == {"crag-answer": 3, "crag-rewrite": 1}
 
 
 @pytest.mark.parametrize(
-    "text", ["crag-answer", "crag-answer=latest", "crag-answer=0", "other=1", "crag-answer=²"]
+    "text",
+    [
+        "crag-answer",
+        "crag-answer=latest",
+        "crag-answer=0",
+        "other=1",
+        "crag-answer=²",
+        "crag-judge=1",
+    ],
 )
 def test_bad_pins_are_refused(text):
     with pytest.raises(ValueError, match="isn't name=version"):
@@ -105,6 +113,12 @@ def test_without_pins_langfuse_isnt_asked():
         (FakeClient(version=1), "didn't return crag-answer version 2"),
         (FakeClient(is_fallback=True), "didn't return crag-answer version 2"),
         (FakeClient(prompt=[{"role": "user", "content": "{{question}}"}]), "version 2 uses"),
+        (
+            FakeClient(
+                prompt=[{"role": "user", "content": "{{question}} {{abstracts}} {{my-var}}"}]
+            ),
+            "isn't a variable",
+        ),
     ],
 )
 def test_a_pinned_prompt_never_falls_back_to_another_one(client, message):
@@ -115,7 +129,7 @@ def test_a_pinned_prompt_never_falls_back_to_another_one(client, message):
 def test_push_keeps_the_templates():
     client = FakeClient()
     versions = push_local_prompts(client)
-    assert versions == {"crag-answer": 1, "crag-rewrite": 2, "crag-judge": 3}
+    assert versions == {"crag-answer": 1, "crag-rewrite": 2}  # the judge isn't used by the API
     pushed = client.created[0]
     messages = tuple((m["role"], m["content"]) for m in pushed["prompt"])
     assert Prompt(pushed["name"], messages) == ANSWER and pushed["type"] == "chat"
