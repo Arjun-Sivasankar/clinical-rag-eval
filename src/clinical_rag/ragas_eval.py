@@ -205,11 +205,15 @@ async def score_in_batches(
         on_batch(ok)
 
 
-def summarise_scores(scores: Sequence[dict], metrics: Sequence[str] = METRICS) -> dict:
-    """Mean of each metric over the samples where it could be computed, and how many failed."""
-    out: dict = {"n": len(scores)}
+def summarise_scores(
+    scores: Sequence[dict], metrics: Sequence[str] = METRICS, planned: int | None = None
+) -> dict:
+    """Mean of each metric over the samples where it could be computed. `n` is the number of
+    planned questions, so empty answers and samples that failed completely count as failed."""
+    n = len(scores) if planned is None else planned
+    out: dict = {"n": n}
     for m in metrics:
         vals = [s[m] for s in scores if m in s and not math.isnan(s[m])]
         out[m] = sum(vals) / len(vals) if vals else float("nan")
-        out[f"{m}_failed"] = len(scores) - len(vals)
+        out[f"{m}_failed"] = n - len(vals)
     return out

@@ -117,6 +117,12 @@ p-value adjusted for the six comparisons of its family, in `results/m*_significa
   are measured in turns, query by query. On the laptop, latencies from different files can
   differ by 10-20 ms.
 
+## Answer quality (M3)
+
+<!-- answers:start -->
+No answer runs have finished yet.
+<!-- answers:end -->
+
 ## How it works
 
 - **Data:** the 1,000 expert-labelled PubMedQA questions (`pqa_labeled`) are the queries, each
