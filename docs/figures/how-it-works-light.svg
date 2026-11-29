@@ -15,10 +15,9 @@
 <text x="48.0" y="204" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">into 207,664 chunks</text>
 <rect x="228" y="124" width="170.0" height="104" rx="8" fill="#ffffff" stroke="#c9c8c2"/>
 <text x="240.0" y="149" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Qdrant</text>
-<text x="240.0" y="170" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">stores each chunk</text>
-<text x="240.0" y="187" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">twice: as words (BM25)</text>
-<text x="240.0" y="204" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">and as meaning</text>
-<text x="240.0" y="221" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">(dense)</text>
+<text x="240.0" y="170" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">stores each chunk as</text>
+<text x="240.0" y="187" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">words (BM25) and as</text>
+<text x="240.0" y="204" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">meaning (dense)</text>
 <rect x="36" y="298" width="170.0" height="104" rx="8" fill="#ffffff" stroke="#c9c8c2"/>
 <text x="48.0" y="323" font-size="15" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Question</text>
 <text x="48.0" y="344" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">can first be rewritten</text>
@@ -65,9 +64,10 @@
 <path d="M505 470L500 462L510 462z" fill="#52514e"/>
 <line x1="697.0" y1="404" x2="697.0" y2="470" stroke="#52514e" stroke-width="2" stroke-linecap="round"/>
 <path d="M697 470L692 462L702 462z" fill="#52514e"/>
-<text x="424.0" y="158" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">1,000 questions have an expert&#x27;s answer and</text>
-<text x="424.0" y="176" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">exactly one right abstract. All the other</text>
-<text x="424.0" y="194" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">abstracts are there to make it hard to find.</text>
+<text x="424.0" y="158" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">1,000 questions have an expert&#x27;s label. For each</text>
+<text x="424.0" y="176" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">one, exactly one abstract counts as right: the</text>
+<text x="424.0" y="194" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">one from its own article. Others may be relevant</text>
+<text x="424.0" y="212" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">too, but they count as wrong.</text>
 <text x="36.0" y="510" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">Search and answers are</text>
 <text x="36.0" y="528" font-size="13" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">scored separately</text>
 <text x="24.0" y="608" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">Optional: an API that runs these stages, and Langfuse tracing.</text>

@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 429" width="820" height="429" role="img" aria-label="How a rank becomes a score">
 <rect width="820" height="429" rx="12" fill="#fcfcfb"/>
 <text x="24.0" y="38" font-size="20" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">How a rank becomes a score</text>
-<text x="24.0" y="62" font-size="14.0" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">Each question has one right abstract. These are its scores at different ranks. The results tables show the</text>
-<text x="24.0" y="81" font-size="14.0" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">average over all the questions.</text>
+<text x="24.0" y="62" font-size="14.0" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">For each question, one abstract counts as right. These are the question&#x27;s scores when it&#x27;s at different ranks.</text>
+<text x="24.0" y="81" font-size="14.0" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">The results tables show the average over all the questions.</text>
 <text x="276.0" y="118" font-size="13.5" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#0b0b0b">Recall@1</text>
 <text x="392.0" y="118" font-size="13.5" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#0b0b0b">Recall@5</text>
 <text x="508.0" y="118" font-size="13.5" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle" fill="#0b0b0b">Recall@10</text>

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 687" width="820" height="687" role="img" aria-label="Recall@1 differences with 95% intervals">
-<rect width="820" height="687" rx="12" fill="#fcfcfb"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 704" width="820" height="704" role="img" aria-label="Recall@1 differences with 95% intervals">
+<rect width="820" height="704" rx="12" fill="#fcfcfb"/>
 <text x="24.0" y="38" font-size="20" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Which Recall@1 differences are clear?</text>
 <text x="24.0" y="62" font-size="14.0" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">Change in Recall@1, in points out of 100, with its 95% interval. Both pipelines got the same 1,000 questions.</text>
 <text x="24.0" y="81" font-size="14.0" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">Right of 0 means the first pipeline is better.</text>
@@ -26,61 +26,62 @@
 <line x1="639.1" y1="128" x2="639.1" y2="569" stroke="#52514e" stroke-width="1.5" stroke-linecap="round"/>
 <text x="24.0" y="148" font-size="13.5" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Search (laptop)</text>
 <text x="24.0" y="172" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Dense vs BM25</text>
-<line x1="643.3" y1="168" x2="683.1" y2="168" stroke="#8a8983" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="643.3" y1="168" x2="683.1" y2="168" stroke="#8a8983" stroke-width="2.5" stroke-linecap="butt"/>
 <circle cx="663.2" cy="168" r="5.5" fill="#fcfcfb" stroke="#8a8983" stroke-width="2"/>
 <text x="796.0" y="172" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="end" fill="#0b0b0b">+2.9</text>
 <text x="24.0" y="199" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Hybrid RRF vs BM25</text>
-<line x1="654.1" y1="195" x2="683.9" y2="195" stroke="#2a78d6" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="654.1" y1="195" x2="683.9" y2="195" stroke="#2a78d6" stroke-width="2.5" stroke-linecap="butt"/>
 <circle cx="669.0" cy="195" r="5.5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
 <text x="796.0" y="199" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="end" fill="#0b0b0b">+3.6</text>
 <text x="24.0" y="226" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Hybrid DBSF vs BM25</text>
-<line x1="664.0" y1="222" x2="697.1" y2="222" stroke="#2a78d6" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="664.0" y1="222" x2="697.1" y2="222" stroke="#2a78d6" stroke-width="2.5" stroke-linecap="butt"/>
 <circle cx="680.6" cy="222" r="5.5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
 <text x="796.0" y="226" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="end" fill="#0b0b0b">+5.0</text>
 <text x="24.0" y="253" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Hybrid RRF vs Dense</text>
-<line x1="630.9" y1="249" x2="659.0" y2="249" stroke="#8a8983" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="630.9" y1="249" x2="659.0" y2="249" stroke="#8a8983" stroke-width="2.5" stroke-linecap="butt"/>
 <circle cx="644.9" cy="249" r="5.5" fill="#fcfcfb" stroke="#8a8983" stroke-width="2"/>
 <text x="796.0" y="253" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="end" fill="#0b0b0b">+0.7</text>
 <text x="24.0" y="280" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Hybrid DBSF vs Dense</text>
-<line x1="641.6" y1="276" x2="670.6" y2="276" stroke="#8a8983" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="641.6" y1="276" x2="670.6" y2="276" stroke="#8a8983" stroke-width="2.5" stroke-linecap="butt"/>
 <circle cx="656.5" cy="276" r="5.5" fill="#fcfcfb" stroke="#8a8983" stroke-width="2"/>
 <text x="796.0" y="280" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="end" fill="#0b0b0b">+2.1</text>
 <text x="24.0" y="307" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Hybrid DBSF vs Hybrid RRF</text>
-<line x1="640.0" y1="303" x2="662.3" y2="303" stroke="#8a8983" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="640.0" y1="303" x2="662.3" y2="303" stroke="#8a8983" stroke-width="2.5" stroke-linecap="butt"/>
 <circle cx="650.7" cy="303" r="5.5" fill="#fcfcfb" stroke="#8a8983" stroke-width="2"/>
 <text x="796.0" y="307" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="end" fill="#0b0b0b">+1.4</text>
 <text x="24.0" y="340" font-size="13.5" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Reranking (laptop)</text>
 <text x="24.0" y="364" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Hybrid DBSF + MedCPT (chunks) vs Hybrid DBSF</text>
-<line x1="647.4" y1="360" x2="678.9" y2="360" stroke="#2a78d6" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="647.4" y1="360" x2="678.9" y2="360" stroke="#2a78d6" stroke-width="2.5" stroke-linecap="butt"/>
 <circle cx="663.2" cy="360" r="5.5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
 <text x="796.0" y="364" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="end" fill="#0b0b0b">+2.9</text>
 <text x="24.0" y="391" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Hybrid DBSF + MedCPT (abstracts) vs Hybrid DBSF</text>
-<line x1="664.0" y1="387" x2="695.5" y2="387" stroke="#2a78d6" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="664.0" y1="387" x2="695.5" y2="387" stroke="#2a78d6" stroke-width="2.5" stroke-linecap="butt"/>
 <circle cx="679.7" cy="387" r="5.5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
 <text x="796.0" y="391" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="end" fill="#0b0b0b">+4.9</text>
 <text x="24.0" y="418" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Hybrid DBSF + bge-reranker-base (chunks) vs Hybrid DBSF</text>
-<line x1="463.5" y1="414" x2="511.5" y2="414" stroke="#2a78d6" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="463.5" y1="414" x2="511.5" y2="414" stroke="#2a78d6" stroke-width="2.5" stroke-linecap="butt"/>
 <circle cx="487.5" cy="414" r="5.5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
 <text x="796.0" y="418" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="end" fill="#0b0b0b">-18.3</text>
 <text x="24.0" y="445" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Hybrid DBSF + bge-reranker-base (abstracts) vs Hybrid DBSF</text>
-<line x1="611.0" y1="441" x2="647.4" y2="441" stroke="#8a8983" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="611.0" y1="441" x2="647.4" y2="441" stroke="#8a8983" stroke-width="2.5" stroke-linecap="butt"/>
 <circle cx="629.2" cy="441" r="5.5" fill="#fcfcfb" stroke="#8a8983" stroke-width="2"/>
 <text x="796.0" y="445" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="end" fill="#0b0b0b">-1.2</text>
 <text x="24.0" y="472" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Hybrid DBSF + MiniLM-L6 (chunks) vs Hybrid DBSF</text>
-<line x1="614.3" y1="468" x2="646.6" y2="468" stroke="#8a8983" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="614.3" y1="468" x2="646.6" y2="468" stroke="#8a8983" stroke-width="2.5" stroke-linecap="butt"/>
 <circle cx="630.0" cy="468" r="5.5" fill="#fcfcfb" stroke="#8a8983" stroke-width="2"/>
 <text x="796.0" y="472" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="end" fill="#0b0b0b">-1.1</text>
 <text x="24.0" y="499" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Hybrid DBSF + MiniLM-L6 (abstracts) vs Hybrid DBSF</text>
-<line x1="640.8" y1="495" x2="673.1" y2="495" stroke="#8a8983" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="640.8" y1="495" x2="673.1" y2="495" stroke="#8a8983" stroke-width="2.5" stroke-linecap="butt"/>
 <circle cx="656.5" cy="495" r="5.5" fill="#fcfcfb" stroke="#8a8983" stroke-width="2"/>
 <text x="796.0" y="499" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="end" fill="#0b0b0b">+2.1</text>
 <text x="24.0" y="532" font-size="13.5" font-weight="650" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Query rewriting (Mac mini)</text>
 <text x="24.0" y="556" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">Hybrid DBSF + MedCPT (abstracts): rewriting vs none</text>
-<line x1="606.8" y1="552" x2="630.0" y2="552" stroke="#2a78d6" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="606.8" y1="552" x2="630.0" y2="552" stroke="#2a78d6" stroke-width="2.5" stroke-linecap="butt"/>
 <circle cx="618.4" cy="552" r="5.5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
 <text x="796.0" y="556" font-size="12.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="end" fill="#0b0b0b">-2.5</text>
 <text x="24.0" y="613" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">Laptop: NVIDIA GeForce RTX 5060 Laptop GPU (8.0 GB), Windows-11-10.0.26200-SP0; device cuda, fp16. Mac mini: Apple M4 (16 GB),</text>
 <text x="24.0" y="630" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">macOS-26.3.1-arm64-arm-64bit; device mps, fp32. The intervals come from a paired bootstrap and aren&#x27;t adjusted for the number</text>
 <text x="24.0" y="647" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">of comparisons. The p-values come from exact McNemar tests, Holm-adjusted within each group. That&#x27;s why an interval can miss 0</text>
-<text x="24.0" y="664" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">and still not be clear. Unclear doesn&#x27;t mean there&#x27;s no difference.</text>
+<text x="24.0" y="664" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">and still not be clear. Unclear doesn&#x27;t mean there&#x27;s no difference. The three tests of chunks against abstracts aren&#x27;t Holm-</text>
+<text x="24.0" y="681" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">adjusted, so they aren&#x27;t shown.</text>
 </svg>

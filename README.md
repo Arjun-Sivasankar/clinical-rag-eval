@@ -53,22 +53,26 @@ questions per pipeline. The validated LLM judge and a recorded Langfuse trace co
    search. This is a common idea, but here it made the search worse.
 
 **Why these questions?** In PubMedQA, each of the 1,000 questions has a yes, no or maybe label
-from experts, and comes from one article. So there's exactly one right abstract to find, among
-62,249. That makes the search easy to score. It has limits too: see the [caveats](#caveats).
+from experts, and comes from one article. Of the 62,249 abstracts, exactly one **counts as right**:
+the one from the question's own article. This README calls it the "right abstract". That makes the
+search easy to score, but other abstracts may be relevant too, and they still count as wrong. So a
+lower rank doesn't always mean a worse search. The other limits are in the [caveats](#caveats).
 
 ## One question in each pipeline
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/one-question-dark.svg">
-  <img alt="Where the right abstract ranked for one real question. It isn't first with BM25, dense or hybrid search, but it's first with reranking, with or without query rewriting. The model's answer matches the experts' label and cites the right abstract." src="docs/figures/one-question-light.svg">
+  <img alt="Where the right abstract ranked for one real question. It isn't first with BM25, dense or hybrid search, but it's first with reranking, with or without query rewriting. The model's answer matches the experts' label, and it cites all the abstracts it got, including the right one. The note says how many of all the answers are right." src="docs/figures/one-question-light.svg">
 </picture>
 
 Each row is a pipeline, and the blue square shows where the right abstract ranked. Only the top
 three abstracts go to the model, so with BM25 or hybrid search alone, it wouldn't have seen the
 right one. Dense search put it third, and reranking moved it to the top.
 
-This example was chosen because reranking helps. For some other questions, reranking makes the
-result worse. Only all the questions together show whether it helps overall.
+This example was chosen because reranking helps **and** the answer is right, so it isn't typical.
+Most of the model's answers are wrong (see the [answer results](#answer-quality-m3)), and for some
+questions, reranking makes the result worse. Here, the model cites every abstract it got, so citing
+the right one doesn't show that it used it. Only all the questions together show what helps.
 
 ## How it's measured
 
@@ -96,9 +100,9 @@ same questions, so they're compared question by question:
   right abstract first and the other doesn't. The more one-sided these are, the smaller the
   p-value. A small p-value means chance alone would rarely give a split that's at least this
   one-sided.
-- **The Holm adjustment.** With many comparisons, some will look clear just by chance. Holm raises
-  the p-values to allow for that. In the graph below, a difference is **clear** if its
-  adjusted p-value is below 0.05.
+- **The Holm adjustment.** With many comparisons, some can look clear just by chance. Holm raises
+  the p-values to allow for that. In the graph of Recall@1 differences, a difference is
+  **clear** if its adjusted p-value is below 0.05.
 
 A difference that isn't clear could still be real. These questions just don't show it clearly.
 
@@ -121,27 +125,30 @@ A difference that isn't clear could still be real. These questions just don't sh
 ## Search results
 
 These results cover 1,000 PubMedQA questions and 62,249 abstracts. `python -m clinical_rag.figures`
-draws the graphs and writes the points and the table under them, all from the saved results. The
-tests fail if any of them is out of date.
+draws the graphs and writes the points and the table under them, all from the saved results. Before
+it writes anything, it works out the scores again from the saved rows, and the comparisons,
+intervals and p-values too. It stops if anything is different. The search latencies can't be
+checked this way, because the time for each question isn't saved. `python -m clinical_rag.verify`
+runs only these checks. The tests run them too, and fail if a figure or its text is out of date.
 
 <!-- retrieval-figures:start -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/quality-speed-laptop-dark.svg">
-  <img alt="Quality and speed on NVIDIA GeForce RTX 5060 Laptop GPU (8.0 GB), Windows-11-10.0.26200-SP0; device cuda, fp16: highest Recall@1: Hybrid DBSF + MedCPT cross-encoder, abstracts, 0.892, at 182 ms p95. First row (BM25 (Qdrant sparse, IDF)): 0.793, at 30 ms p95" src="docs/figures/quality-speed-laptop-light.svg">
+  <img alt="Quality and speed on NVIDIA GeForce RTX 5060 Laptop GPU (8.0 GB), Windows-11-10.0.26200-SP0; device cuda, fp16: highest Recall@1: Hybrid DBSF + MedCPT cross-encoder, abstracts, 0.892, at 182 ms p95. Baseline: BM25 (Qdrant sparse, IDF), 0.793, at 30 ms p95" src="docs/figures/quality-speed-laptop-light.svg">
 </picture>
 
-- **NVIDIA GeForce RTX 5060 Laptop GPU (8.0 GB), Windows-11-10.0.26200-SP0; device cuda, fp16:** highest Recall@1: Hybrid DBSF + MedCPT cross-encoder, abstracts, 0.892, at 182 ms p95. First row (BM25 (Qdrant sparse, IDF)): 0.793, at 30 ms p95.
+- **NVIDIA GeForce RTX 5060 Laptop GPU (8.0 GB), Windows-11-10.0.26200-SP0; device cuda, fp16:** highest Recall@1: Hybrid DBSF + MedCPT cross-encoder, abstracts, 0.892, at 182 ms p95. Baseline: BM25 (Qdrant sparse, IDF), 0.793, at 30 ms p95.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/quality-speed-mac-dark.svg">
-  <img alt="Quality and speed on Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32: highest Recall@1: Hybrid DBSF + MedCPT cross-encoder, abstracts, 0.891, at 1229 ms p95. First row (BM25 (Qdrant sparse, IDF)): 0.793, at 16 ms p95" src="docs/figures/quality-speed-mac-light.svg">
+  <img alt="Quality and speed on Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32: highest Recall@1: Hybrid DBSF + MedCPT cross-encoder, abstracts, 0.891, at 1229 ms p95. Baseline: BM25 (Qdrant sparse, IDF), 0.793, at 16 ms p95" src="docs/figures/quality-speed-mac-light.svg">
 </picture>
 
-- **Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32:** highest Recall@1: Hybrid DBSF + MedCPT cross-encoder, abstracts, 0.891, at 1229 ms p95. First row (BM25 (Qdrant sparse, IDF)): 0.793, at 16 ms p95.
+- **Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32:** highest Recall@1: Hybrid DBSF + MedCPT cross-encoder, abstracts, 0.891, at 1229 ms p95. Baseline: BM25 (Qdrant sparse, IDF), 0.793, at 16 ms p95.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/not-first-dark.svg">
-  <img alt="How often the right abstract isn&#x27;t first. BM25: 207; Dense: 177; Hybrid DBSF: 158; Hybrid + MedCPT reranking: 109; Hybrid + reranking + query rewriting: 134" src="docs/figures/not-first-light.svg">
+  <img alt="How often the right abstract isn&#x27;t first, out of 1,000 questions on Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32. BM25: 207; Dense: 177; Hybrid DBSF: 158; Hybrid + MedCPT reranking: 109; Hybrid + reranking + query rewriting: 134" src="docs/figures/not-first-light.svg">
 </picture>
 
 | Pipeline (Mac) | First | Rank 2-5 | Rank 6-10 | Below rank 10, or not found |
@@ -157,7 +164,7 @@ tests fail if any of them is out of date.
   <img alt="Recall@1 differences with 95% intervals. 6 of 13 are clear. In points: Hybrid RRF vs BM25: +3.6; Hybrid DBSF vs BM25: +5.0; Hybrid DBSF + MedCPT (chunks) vs Hybrid DBSF: +2.9; Hybrid DBSF + MedCPT (abstracts) vs Hybrid DBSF: +4.9; Hybrid DBSF + bge-reranker-base (chunks) vs Hybrid DBSF: -18.3; Hybrid DBSF + MedCPT (abstracts): rewriting vs none: -2.5" src="docs/figures/differences-light.svg">
 </picture>
 
-- **6 of the 13 differences are clear** (Holm-adjusted p below 0.05). In points of Recall@1:
+- **6 of the 13 differences are clear** (Holm-adjusted p below 0.05). The graph shows every comparison that's part of a Holm adjustment. In points of Recall@1:
   - Hybrid RRF vs BM25: +3.6
   - Hybrid DBSF vs BM25: +5.0
   - Hybrid DBSF + MedCPT (chunks) vs Hybrid DBSF: +2.9
@@ -224,14 +231,17 @@ its family (`results/m*_significance_holm.json`).
 - **The smaller steps are suggestive, not conclusive.** Dense vs BM25 +2.9 (CI [+0.5, +5.3],
   p = 0.021, Holm 0.086); hybrid DBSF vs dense +2.1 (CI [+0.3, +3.8], p = 0.029, Holm 0.088);
   DBSF vs RRF +1.4 (CI [+0.1, +2.8] but p = 0.054, Holm 0.11; mixed evidence). Hybrid RRF vs
-  dense shows no difference (+0.7, p = 0.50).
+  dense shows no clear difference (+0.7, Holm p = 0.50).
 - **A domain reranker helps most.** MedCPT on parent abstracts adds +4.9 points of Recall@1
   over hybrid DBSF (CI [+3.0, +6.8], Holm p = 4e-6) and +3.0 points of nDCG@10. MiniLM-L6 on
   abstracts adds +2.1 (p = 0.04, Holm 0.12: not conclusive); bge-reranker-base on abstracts
-  does not beat the hybrid base (-1.2, p = 0.33).
+  isn't clearly different from the hybrid base (-1.2, p = 0.33).
 - **Rerank whole abstracts, not chunks.** For every reranker, scoring the parent abstract beats
   scoring chunks on their own (Recall@1 +2.0 for MedCPT, p = 0.021; +3.2 for MiniLM, p = 2e-4;
   +17.1 for bge-reranker-base, p = 3e-31; `results/m2_significance_parent_vs_chunks.json`).
+  These three p-values aren't adjusted, and these tests aren't in the graph. If Holm is applied
+  to just these three, they all stay below 0.05. If it's applied to all nine reranking tests
+  together, MedCPT's p becomes 0.082, so its gain from whole abstracts is less certain.
   Chunk-level bge-reranker-base drops Recall@1 to 0.660: it ranks short, context-free sections
   (for example a section reading only "Palliative care clinic.") above the gold abstract.
 - **BM25 needs the right length normalisation.** fastembed's `Qdrant/bm25` assumes an average
@@ -254,6 +264,10 @@ its family (`results/m*_significance_holm.json`).
 
 ### Caveats
 
+- Only the abstract from the question's own article counts as right. Nobody checked whether other
+  abstracts also answer the question. For the example question above, the abstract that dense
+  search ranks first (PMID 24374891) is also about leaks after sleeve gastrectomy, but it counts as
+  wrong.
 - PubMedQA questions are derived from article titles, and the contexts are the same articles'
   abstracts without their conclusions, so lexical overlap is high and BM25 is a strong baseline.
 - MedCPT was trained on PubMed search logs, so it may have seen these articles in training; the
@@ -292,13 +306,13 @@ its family (`results/m*_significance_holm.json`).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/ragas-dark.svg">
-  <img alt="RAGAS differences from hybrid search with reranking. 10 of the 12 intervals clearly include 0. Hybrid + reranking + query rewriting, faithfulness: -0.104 (95% interval -0.21 to -0.01); Dense, answer correctness: +0.055 (95% interval -0.00 to +0.11). It misses 0 for 5 of 10 random seeds" src="docs/figures/ragas-light.svg">
+  <img alt="RAGAS differences from hybrid search with reranking. 10 of the 12 intervals include 0 for all 10 random seeds (30 questions). That doesn&#x27;t rule out a difference: with so few questions, small ones can&#x27;t be shown. Hybrid + reranking + query rewriting, faithfulness: -0.104 (95% interval -0.21 to -0.01); Dense, answer correctness: +0.055 (95% interval -0.0002 to +0.11). It misses 0 for 5 of 10 random seeds" src="docs/figures/ragas-light.svg">
 </picture>
 
-- **RAGAS differences from hybrid search + reranking:** 10 of the 12 intervals clearly include 0.
-- **Misses 0:** Hybrid + reranking + query rewriting, faithfulness: -0.104 (95% interval -0.21 to -0.01).
-- **Depends on the random seed:** Dense, answer correctness: +0.055 (95% interval -0.00 to +0.11). It misses 0 for 5 of 10 random seeds.
-- The intervals aren't adjusted for making 12 comparisons, so none of this is proof.
+- **RAGAS differences from hybrid search + reranking:** 10 of the 12 intervals include 0 for all 10 random seeds (30 questions). That doesn't rule out a difference: with so few questions, small ones can't be shown.
+- **Misses 0 for every seed:** Hybrid + reranking + query rewriting, faithfulness: -0.104 (95% interval -0.21 to -0.01).
+- **Depends on the random seed:** Dense, answer correctness: +0.055 (95% interval -0.0002 to +0.11). It misses 0 for 5 of 10 random seeds.
+- The intervals aren't adjusted for making 12 comparisons, so missing 0 isn't proof of a difference either.
 <!-- answer-figures:end -->
 
 <details>
@@ -348,7 +362,8 @@ The RAGAS scores cover the first 30 questions in dataset order, the same ones in
 - **The RAGAS scores don't show a clear difference between hybrid + reranking and the other
   pipelines.** The other four were each compared with it on the same 30 questions, with a paired
   percentile bootstrap on each of the three scores. They weren't compared with each other. Of the
-  12 intervals, 10 clearly include zero. Query rewriting's faithfulness is 0.104 lower (95% CI -0.21
+  12 intervals, 10 include zero for all ten random seeds that were checked. That doesn't rule
+  out a difference: 30 questions are too few to show small ones. Query rewriting's faithfulness is 0.104 lower (95% CI -0.21
   to -0.01). Dense search's answer correctness is 0.055 higher (0.00 to 0.11), but the lower end
   is so close to zero that it depends on the random seed: the interval excluded zero for 5 of 10
   seeds (`results/m3_ragas_bootstrap_seeds.json`). The intervals aren't adjusted for making 12
@@ -365,7 +380,7 @@ The RAGAS scores cover the first 30 questions in dataset order, the same ones in
 |---|---|
 | **RAG** | Retrieval-augmented generation: search for relevant text first, then have a language model answer using it. |
 | **Corpus, abstract, chunk** | The corpus is all the abstracts that are searched. A chunk is one piece of an abstract. |
-| **Gold abstract** | The one right abstract for a question: the one from the article that the question comes from. |
+| **Gold abstract, right abstract** | The one abstract that counts as right for a question: the one from its own article. Other abstracts may be relevant too. |
 | **PMID** | The number that identifies an article in PubMed. |
 | **BM25** | Keyword search. Rare words that match count more, and long texts don't win just by being long. |
 | **Dense vector, embedding** | A list of numbers that stands for a text's meaning. Similar texts get similar numbers. |
@@ -444,6 +459,7 @@ python -m clinical_rag.significance $R.jsonl "$R@rewrite.jsonl" \
 python -m clinical_rag.significance holm results/m3_significance_rewrite.json \
   --out results/m3_significance_holm.json
 python -m clinical_rag.report
+python -m clinical_rag.figures
 ```
 
 The published rewriting row may not reproduce exactly; see the caveats. The answers and RAGAS
@@ -487,7 +503,11 @@ Once all five are done, these commands build the comparison and the tables:
 python -m clinical_rag.significance ragas results/m3_ragas_rerank.jsonl \
   results/m3_ragas_bm25.jsonl results/m3_ragas_dense.jsonl results/m3_ragas_hybrid.jsonl \
   results/m3_ragas_rewrite.jsonl --out results/m3_ragas_significance.json
+python -m clinical_rag.significance seeds results/m3_ragas_rerank.jsonl \
+  results/m3_ragas_bm25.jsonl results/m3_ragas_dense.jsonl results/m3_ragas_hybrid.jsonl \
+  results/m3_ragas_rewrite.jsonl --out results/m3_ragas_bootstrap_seeds.json
 python -m clinical_rag.report
+python -m clinical_rag.figures
 ```
 
 ### Model server (Apple silicon)
@@ -588,7 +608,7 @@ src/clinical_rag/   data.py chunking.py encoders.py index.py retrieve.py rerank.
                     metrics.py evaluate.py significance.py report.py cli.py
                     hardware.py generate.py server_bench.py rag.py ragas_eval.py judge.py
                     final.py prompts.py tracing.py langfuse_env.py demo.py
-                    api.py site.py figures.py
+                    api.py site.py figures.py verify.py
 results/            metrics JSON + Markdown per run, significance tests, summary.md,
                     runs/*.jsonl (gold rank and top 10 per query)
 docs/adr/           decisions with trade-offs

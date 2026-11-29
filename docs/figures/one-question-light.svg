@@ -119,10 +119,10 @@
 <circle cx="50.0" cy="388" r="10" fill="#0ca30c" stroke="none" stroke-width="2"/>
 <path d="M45 388l3.5 4l6.5 -8" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="68.0" y="393" font-size="13.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">the experts&#x27; label is “yes”</text>
-<circle cx="340.0" cy="388" r="10" fill="#0ca30c" stroke="none" stroke-width="2"/>
-<path d="M335 388l3.5 4l6.5 -8" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="358.0" y="393" font-size="13.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">cites the right abstract (PMID 24748473)</text>
-<text x="24.0" y="436" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">Chosen because reranking helps here and the answer is right. It&#x27;s one example, not a typical result: most questions already</text>
-<text x="24.0" y="453" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">have the right abstract first. Search: Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32. Answer: Mac mini M4</text>
-<text x="24.0" y="470" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">16 GB, MLX bf16. Question from PubMedQA (MIT licence).</text>
+<circle cx="300.0" cy="388" r="10" fill="#0ca30c" stroke="none" stroke-width="2"/>
+<path d="M295 388l3.5 4l6.5 -8" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="318.0" y="393" font-size="13.5" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#0b0b0b">cites all 3 abstracts it got, including the right one (PMID 24748473)</text>
+<text x="24.0" y="436" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">Chosen because reranking helps here and the answer is right, so it isn&#x27;t typical. Only 400 of the 1,000 answers are right.</text>
+<text x="24.0" y="453" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">Hybrid search alone already ranks the right abstract first for 842 questions. Search: Apple M4 (16 GB),</text>
+<text x="24.0" y="470" font-size="12" font-weight="400" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="start" fill="#52514e">macOS-26.3.1-arm64-arm-64bit; device mps, fp32. Answer: Mac mini M4 16 GB, MLX bf16. Question from PubMedQA (MIT licence).</text>
 </svg>

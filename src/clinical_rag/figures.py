@@ -2,8 +2,9 @@
 
 Draws three illustrations and six graphs as SVG files, each in a light and a dark version, and
 writes the README's findings. Every result number comes from `results/`. Only the example
-question's text is saved separately, in `docs/figures/example.json`. Nothing is drawn if a run's
-rows don't add up to its saved scores. Standard library only, so it doesn't need the models.
+question's text is saved separately, in `docs/figures/example.json`. First, `clinical_rag.verify`
+works out the scores and comparisons again from their rows. If anything is different, or the
+example no longer shows what the README says, nothing is written. It doesn't need the models.
 """
 
 from __future__ import annotations
@@ -20,7 +21,8 @@ from . import final
 from .config import REPO_ROOT
 from .hardware import describe
 from .report import by_hardware, collect, splice
-from .site import pretty_run
+from .site import _run_hardware, pretty_run
+from .verify import FAMILIES, RAGAS, SEEDS, read_rows, same, verify
 
 RETRIEVAL = ("<!-- retrieval-figures:start -->", "<!-- retrieval-figures:end -->")
 ANSWERS = ("<!-- answer-figures:start -->", "<!-- answer-figures:end -->")
@@ -64,16 +66,8 @@ THEMES = {
 }
 # The right abstract's rank, when it isn't first: (name, lowest rank, highest rank).
 BANDS = (("Rank 2-5", 2, 5), ("Rank 6-10", 6, 10), ("Below rank 10, or not found", 11, math.inf))
-# (heading, files with the differences and intervals, file with the Holm-adjusted p-values)
-FAMILIES = (
-    (
-        "Search (laptop)",
-        ("m1_significance_vs_bm25", "m1_significance_vs_dense", "m1_significance_dbsf_vs_rrf"),
-        "m1_significance_holm",
-    ),
-    ("Reranking (laptop)", ("m2_significance_vs_hybrid_dbsf",), "m2_significance_holm"),
-    ("Query rewriting (Mac mini)", ("m3_significance_rewrite",), "m3_significance_holm"),
-)
+# One heading and machine for each group in verify.FAMILIES, in the same order.
+HEADINGS = (("Search", "laptop"), ("Reranking", "laptop"), ("Query rewriting", "Mac mini"))
 LABELS = ("yes", "no", "maybe")
 RAGAS_NAMES = {
     "faithfulness": "Faithfulness",
@@ -89,8 +83,19 @@ def _json(root: Path, name: str):
     return json.loads((root / "results" / f"{name}.json").read_text(encoding="utf-8"))
 
 
-def _rows(path: Path) -> list[dict]:
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+def machines(root: Path) -> dict[str, tuple[str, list[dict]]]:
+    """'laptop' and 'Mac mini' -> the hardware, and the rows of its results table."""
+    groups = by_hardware(collect(root / "results"))
+    names = {"m1_retrieval": "laptop", final.RETRIEVAL: "Mac mini"}
+    found = {}
+    for source, name in names.items():
+        hardware = describe(_json(root, source)["meta"])
+        found[name] = (hardware, groups.get(hardware, []))
+    if len(groups) != 2 or {h for h, _ in found.values()} != set(groups):
+        raise ValueError(f"expected one laptop and one Mac mini, not {list(groups)}")
+    if "cuda" not in found["laptop"][0] or "mps" not in found["Mac mini"][0]:
+        raise ValueError("the laptop should use CUDA, and the Mac mini MPS")
+    return found
 
 
 def load_ranks(root: Path) -> tuple[str, dict[str, dict[str, int | None]]]:
@@ -100,7 +105,7 @@ def load_ranks(root: Path) -> tuple[str, dict[str, dict[str, int | None]]]:
     ranks = {}
     for _, system, _ in final.ROWS:
         path = root / "results" / "runs" / f"{final.RETRIEVAL}_{system}.jsonl"
-        ranks[system] = {r["qid"]: r["gold_rank"] for r in _rows(path)}
+        ranks[system] = {r["qid"]: r["gold_rank"] for r in read_rows(path)}
         n = saved[system]["n_queries"]
         for k in (1, 5, 10):
             hits = sum(r is not None and r <= k for r in ranks[system].values())
@@ -114,7 +119,7 @@ def load_ranks(root: Path) -> tuple[str, dict[str, dict[str, int | None]]]:
 def load_answers(root: Path) -> tuple[dict, dict[str, dict], Counter]:
     """The full answer run, its rows by question, and counts of (expert label, model label)."""
     run = final.answers(root / "results")
-    rows = {r["qid"]: r for r in _rows(root / "results" / f"{final.ANSWERS}.jsonl")}
+    rows = {r["qid"]: r for r in read_rows(root / "results" / f"{final.ANSWERS}.jsonl")}
     counts = Counter((r["gold_label"], r["label"]) for r in rows.values())
     s = run["summary"]
     correct = sum(counts[label, label] for label in LABELS)
@@ -124,16 +129,20 @@ def load_answers(root: Path) -> tuple[dict, dict[str, dict], Counter]:
 
 
 def load_differences(root: Path) -> list[tuple[str, list[dict]]]:
-    """Every tested Recall@1 difference with its interval and Holm-adjusted p-value, by family."""
+    """The Recall@1 differences in the three Holm families, each with its interval and adjusted
+    p-value. The three tests of chunks against abstracts aren't adjusted, so they're left out."""
     families = []
-    for heading, files, holm in FAMILIES:
+    hardware, runs = machines(root), _run_hardware(root / "results")
+    for (heading, machine), (files, holm) in zip(HEADINGS, FAMILIES, strict=True):
         adjusted = {(r["base"], r["new"]): r["p_holm"] for r in _json(root, holm)}
         rows = [r for name in files for r in _json(root, name)]
         if {(r["base"], r["new"]) for r in rows} != set(adjusted) or len(rows) != len(adjusted):
             raise ValueError(f"{holm} and its comparisons don't match")
         for row in rows:
             row["p_holm"] = adjusted[row["base"], row["new"]]
-        families.append((heading, rows))
+            if {runs[row["base"]], runs[row["new"]]} != {hardware[machine][0]}:
+                raise ValueError(f"{row['new']} wasn't compared on the {machine}")
+        families.append((f"{heading} ({machine})", rows))
     return families
 
 
@@ -145,6 +154,32 @@ def comparison(row: dict) -> str:
     if row["new"] == row["base"] + "@rewrite":
         return f"{pretty_run(row['base'])}: rewriting vs none"
     return f"{pretty_run(row['new'])} vs {pretty_run(row['base'])}"
+
+
+def load_example(root: Path) -> tuple[dict, dict[str, int], dict]:
+    """The example question, its right abstract's rank in each pipeline, and its answer, after
+    checking that they show what the README says."""
+    example = json.loads((root / "docs" / "figures" / "example.json").read_text("utf-8"))
+    _, ranks = load_ranks(root)
+    run, rows, _ = load_answers(root)
+    row = rows[example["qid"]]
+    found = {system: r[example["qid"]] for system, r in ranks.items()}
+    if any(r is None or r > 10 for r in found.values()):
+        raise ValueError("the example needs a top 10 rank in every pipeline")
+    top = run["meta"]["top_k"]
+    shown = (
+        found["bm25"] > top
+        and found["hybrid_dbsf"] > top
+        and found["dense"] == top == 3
+        and found["hybrid_dbsf+rerank_parent"] == 1
+        and found["hybrid_dbsf+rerank_parent@rewrite"] == 1
+        and row["label"] == row["gold_label"]
+        and row["gold_pmid"] in row["contexts"]
+        and set(row["cited"]) == set(row["contexts"])
+    )
+    if not shown:
+        raise ValueError("the example no longer shows what the README says")
+    return example, found, row
 
 
 # ------------------------------------------------------------------ drawing
@@ -185,10 +220,19 @@ class Svg:
             y += size + 5
         return y
 
-    def line(self, x1, y1, x2, y2, stroke, width=1.0):
+    def value(self, x, y, text, size=13.0, weight=400):
+        """A number on a graph, with an outline so that lines behind it don't cross it."""
+        self.parts.append(
+            f'<text x="{x:.1f}" y="{y:g}" font-size="{size}" font-weight="{weight}" '
+            f'font-family="{FONT}" fill="{self.c["ink"]}" stroke="{self.c["surface"]}" '
+            f'stroke-width="5" stroke-linejoin="round" paint-order="stroke">'
+            f"{escape(str(text))}</text>"
+        )
+
+    def line(self, x1, y1, x2, y2, stroke, width=1.0, cap="round"):
         self.parts.append(
             f'<line x1="{x1:.1f}" y1="{y1:g}" x2="{x2:.1f}" y2="{y2:g}" stroke="{stroke}" '
-            f'stroke-width="{width}" stroke-linecap="round"/>'
+            f'stroke-width="{width}" stroke-linecap="{cap}"/>'
         )
 
     def dot(self, x, y, fill, stroke="", r=5.0):
@@ -284,9 +328,7 @@ def how_it_works(theme: str, root: Path) -> Svg:
     band(430, "3  Measure each stage")
     docs, chunks = f"{corpus['n_docs']:,} abstracts,", f"into {corpus['n_chunks']:,} chunks"
     box(0, 124, "PubMedQA", docs, "split by section", chunks)
-    box(
-        1, 124, "Qdrant", "stores each chunk", "twice: as words (BM25)", "and as meaning", "(dense)"
-    )
+    box(1, 124, "Qdrant", "stores each chunk as", "words (BM25) and as", "meaning (dense)")
     box(0, 298, "Question", "can first be rewritten", "by the model", "(tested separately)")
     box(
         1,
@@ -334,8 +376,9 @@ def how_it_works(theme: str, root: Path) -> Svg:
     svg.lines(
         xs[2] + 4,
         158,
-        f"{corpus['n_queries']:,} questions have an expert's answer and exactly one right "
-        "abstract. All the other abstracts are there to make it hard to find.",
+        f"{corpus['n_queries']:,} questions have an expert's label. For each one, exactly one "
+        "abstract counts as right: the one from its own article. Others may be relevant too, but "
+        "they count as wrong.",
         48,
         13,
     )
@@ -348,11 +391,9 @@ def how_it_works(theme: str, root: Path) -> Svg:
 
 def one_question(theme: str, root: Path) -> Svg:
     """The right abstract's rank in each pipeline, for one question."""
-    example = json.loads((root / "docs" / "figures" / "example.json").read_text("utf-8"))
+    example, found, row = load_example(root)
     hardware, ranks = load_ranks(root)
     run, rows, _ = load_answers(root)
-    qid = example["qid"]
-    row = rows[qid]
     svg = Svg(theme, 0, "One question in each pipeline")
     svg.text(24, 38, "One real question in each pipeline", 20, weight=650)
     c = svg.c
@@ -360,9 +401,7 @@ def one_question(theme: str, root: Path) -> Svg:
     svg.text(24, y, "Where the right abstract ranked (1 is the top):", 14, c["ink2"])
     y += 16
     for label, system, _ in final.ROWS:
-        rank = ranks[system][qid]
-        if rank is None or rank > 10:
-            raise ValueError("the example needs a top 10 rank in every pipeline")
+        rank = found[system]
         svg.text(24, y + 19, label, 13.5)
         for i in range(1, 11):
             x = 288 + 34 * (i - 1)
@@ -385,14 +424,19 @@ def one_question(theme: str, root: Path) -> Svg:
     svg.text(40, y + 28, f"{model}'s answer, with reranking: “{row['label']}”", 14.5, weight=650)
     svg.mark(50, y + 50, row["label"] == row["gold_label"])
     svg.text(68, y + 55, f"the experts' label is “{row['gold_label']}”", 13.5)
-    cites = row["gold_pmid"] in row["cited"]
-    svg.mark(340, y + 50, cites)
-    cited = "cites" if cites else "doesn't cite"
-    svg.text(358, y + 55, f"{cited} the right abstract (PMID {row['gold_pmid']})", 13.5)
+    svg.mark(300, y + 50, row["gold_pmid"] in row["cited"])
+    cited = (
+        f"cites all {len(row['contexts'])} abstracts it got, including the right one "
+        f"(PMID {row['gold_pmid']})"
+    )
+    svg.text(318, y + 55, cited, 13.5)
+    first = sum(r == 1 for r in ranks["hybrid_dbsf"].values())
+    right = sum(r["label"] == r["gold_label"] for r in rows.values())
     return svg.finish(
         y + 98,
-        "Chosen because reranking helps here and the answer is right. It's one example, not a "
-        "typical result: most questions already have the right abstract first. Search: "
+        "Chosen because reranking helps here and the answer is right, so it isn't typical. Only "
+        f"{right:,} of the {len(rows):,} answers are right. Hybrid search alone already ranks the "
+        f"right abstract first for {first:,} questions. Search: "
         f"{hardware}. Answer: {run['meta']['generator_hardware']}. Question from PubMedQA (MIT "
         "licence).",
     )
@@ -403,8 +447,8 @@ def rank_scores(theme: str) -> Svg:
     svg = Svg(theme, 0, "How a rank becomes a score")
     svg.heading(
         "How a rank becomes a score",
-        "Each question has one right abstract. These are its scores at different ranks. The "
-        "results tables show the average over all the questions.",
+        "For each question, one abstract counts as right. These are the question's scores when "
+        "it's at different ranks. The results tables show the average over all the questions.",
     )
     c, columns = svg.c, ("Recall@1", "Recall@5", "Recall@10", "MRR@10", "nDCG@10")
     for i, name in enumerate(columns):
@@ -446,14 +490,16 @@ def quality_speed(theme: str, hardware: str, rows: list[dict]) -> Svg:
     )
     c, best = svg.c, max(r["recall@1"] for r in rows)
     bottom = top + 32 * len(rows) + 4
-    low = math.floor(min(r["recall@1"] for r in rows) * 20) / 20 - 0.05
-    high = math.ceil(best * 20) / 20
+    low = max(0.0, math.floor(min(r["recall@1"] for r in rows) * 20) / 20 - 0.05)
+    high = math.ceil(best * 20) / 20 or 1.0
     slowest = max(r["latency_ms"]["total"]["p95"] for r in rows)
     x1, w1, x2, w2 = 354, 150, 574, 130
     svg.text(x1, top - 12, "Recall@1 (higher is better)", 13, weight=650)
     svg.text(x2, top - 12, "Median to p95, ms (lower is better)", 13, weight=650)
     svg.grid(x1, w1, top, bottom, [(f"{low:.2f}", 0), (f"{high:.2f}", 1)])
-    step = next(s for s in (50, 100, 500, 1000, 5000) if slowest / s <= 3)
+    step = 50
+    while slowest / step > 3:  # 50, 100, 500, 1000, ...
+        step *= 2 if str(step).startswith("5") else 5
     ticks = range(0, math.floor(slowest) + 1, step)
     svg.grid(x2, w2, top, bottom, [(f"{t:,}", t / slowest) for t in ticks])
     for i, row in enumerate(rows):
@@ -463,7 +509,7 @@ def quality_speed(theme: str, hardware: str, rows: list[dict]) -> Svg:
         svg.text(24, y + 5, row["label"], 13, weight=650 if first else 400)
         x = x1 + w1 * (row["recall@1"] - low) / (high - low)
         svg.dot(x, y, colour, r=6)
-        svg.text(x + 11, y + 5, f"{row['recall@1']:.3f}", 13, weight=650 if first else 400)
+        svg.value(x + 11, y + 5, f"{row['recall@1']:.3f}", 13, 650 if first else 400)
         p50, p95 = (row["latency_ms"]["total"][k] for k in ("p50", "p95"))
         a, b = x2 + w2 * p50 / slowest, x2 + w2 * p95 / slowest
         svg.line(a, y, b, y, colour, 4)
@@ -472,9 +518,15 @@ def quality_speed(theme: str, hardware: str, rows: list[dict]) -> Svg:
         svg.text(796, y + 5, f"{p50:.0f} / {p95:.0f}", 12.5, c["ink2"], anchor="end")
     note = (
         f"Runs on: {hardware}. Blue marks the highest Recall@1. The Recall@1 axis starts at "
-        f"{low:.2f}, not 0, so compare the numbers, not how far apart the dots are. The next "
-        "graphs show which differences are clear. Latency isn't comparable between machines."
+        f"{low:.2f}, so compare the numbers, not how far apart the dots are. Blue doesn't mean "
+        "a clear win: the graph of Recall@1 differences shows which of the tested ones are clear. "
+        "Latency isn't comparable between machines."
     )
+    if len({r["source"] for r in rows}) > 1:
+        note += (
+            " These rows come from several results files. Latency in different files can differ by "
+            "10-20 ms."
+        )
     if any(r["rewrites"] for r in rows):
         note += (
             " For query rewriting, the rewriting time was measured in an earlier run and then "
@@ -505,7 +557,7 @@ def not_first(theme: str, root: Path) -> Svg:
         x += 48 + 7.2 * len(name)
     x0, width, top = 290, 450, y + 30
     bottom = top + 38 * len(counts) + 4
-    most = max(sum(v) for v in counts.values())
+    most = max(sum(v) for v in counts.values()) or 1
     svg.grid(x0, width, top, bottom, [(str(t), t / most) for t in range(0, most + 1, 50)])
     for i, (label, system, _) in enumerate(final.ROWS):
         y = top + 10 + 38 * i
@@ -526,7 +578,7 @@ def _interval(svg: Svg, y, x, low, value, high, strong: bool):
     """A dot with its 95% interval: filled blue if `strong`, or else a hollow grey dot."""
     c = svg.c
     colour = c["accent"] if strong else c["muted"]
-    svg.line(x(low), y, x(high), y, colour, 2.5)
+    svg.line(x(low), y, x(high), y, colour, 2.5, "butt")  # exactly as long as the interval
     svg.dot(x(value), y, colour if strong else c["surface"], "" if strong else colour, 5.5)
 
 
@@ -548,8 +600,8 @@ def differences(theme: str, root: Path) -> Svg:
     svg.dot(292, y + 6, c["surface"], c["muted"], 5.5)
     svg.text(304, y + 11, "not clear", 13, c["ink2"])
     x0, width, top = 432, 290, y + 28
-    low = math.floor(min(r["recall@1"]["ci95"][0] for r in rows) * 20) * 5
-    high = math.ceil(max(r["recall@1"]["ci95"][1] for r in rows) * 20) * 5
+    low = min(0, math.floor(min(r["recall@1"]["ci95"][0] for r in rows) * 20) * 5)
+    high = max(0, math.ceil(max(r["recall@1"]["ci95"][1] for r in rows) * 20) * 5)
     bottom = top + 30 * len(families) + 27 * len(rows)
 
     def x(value):
@@ -569,13 +621,16 @@ def differences(theme: str, root: Path) -> Svg:
             _interval(svg, y + 10, x, d["ci95"][0], d["diff"], d["ci95"][1], clear(row))
             svg.text(796, y + 14, f"{100 * d['diff']:+.1f}", 12.5, anchor="end")
             y += 27
-    laptop, mac = by_hardware(collect(root / "results"))
+    used = " ".join(
+        f"{name[0].upper()}{name[1:]}: {hw}." for name, (hw, _) in machines(root).items()
+    )
     return svg.finish(
         bottom + 44,
-        f"Laptop: {laptop}. Mac mini: {mac}. The intervals come from a paired bootstrap and aren't "
+        f"{used} The intervals come from a paired bootstrap and aren't "
         "adjusted for the number of comparisons. The p-values come from exact McNemar tests, "
         "Holm-adjusted within each group. That's why an interval can miss 0 and still not be "
-        "clear. Unclear doesn't mean there's no difference.",
+        "clear. Unclear doesn't mean there's no difference. The three tests of chunks against "
+        "abstracts aren't Holm-adjusted, so they aren't shown.",
     )
 
 
@@ -639,7 +694,7 @@ def _ragas(root: Path) -> tuple[dict, list[tuple[str, dict]]]:
     """The RAGAS settings, and each pipeline's differences from hybrid search + reranking."""
     table = final.ablation(root / "results")
     labels = {name: label for label, _, name in final.ROWS}
-    rows = _json(root, "m3_ragas_significance")
+    rows = _json(root, RAGAS)
     if {r["base"] for r in rows} != {"m3_ragas_rerank"} or len(rows) != len(labels) - 1:
         raise ValueError("expected every other pipeline compared with m3_ragas_rerank")
     for row in rows:
@@ -656,24 +711,28 @@ def excludes_zero(result: dict) -> bool:
     return low > 0 or high < 0
 
 
-def _seed_checks(root: Path) -> dict[tuple[str, str], tuple[int, int]]:
-    """(run, score) -> for how many random seeds the interval excludes 0, and of how many."""
-    checks = {}
-    for check in _json(root, "m3_ragas_bootstrap_seeds")["checks"]:
-        intervals = check["ci95_by_seed"]
-        count = sum(excludes_zero({"ci95": ci}) for ci in intervals)
-        checks[check["new"], check["metric"]] = (count, len(intervals))
-    return checks
-
-
-def _robust(root: Path, name: str, metric: str, result: dict) -> bool:
-    """True if the interval excludes 0, and does so for every random seed that was checked."""
-    count, total = _seed_checks(root).get((name, metric), (1, 1))
-    return excludes_zero(result) and count == total
+def count_seeds(saved: dict, row: dict, metric: str) -> tuple[int, int]:
+    """For how many random seeds the interval excludes 0, and of how many. The seed checks must
+    be for this comparison, and include its saved interval."""
+    found = [
+        c["ci95_by_seed"]
+        for c in saved["checks"]
+        if (c["base"], c["new"], c["metric"]) == (row["base"], row["new"], metric)
+    ]
+    if (
+        len(found) != 1
+        or len(found[0]) != len(saved["seeds"])
+        or saved["n_boot"] != row["n_boot"]
+        or row["seed"] not in saved["seeds"]
+        or not same(found[0][saved["seeds"].index(row["seed"])], row[metric]["ci95"])
+    ):
+        raise ValueError(f"{row['new']}, {metric}: run `significance seeds` again")
+    return sum(excludes_zero({"ci95": ci}) for ci in found[0]), len(found[0])
 
 
 def ragas(theme: str, root: Path) -> Svg:
     table, rows = _ragas(root)
+    seeds = _json(root, SEEDS)
     results = [(r[m], m) for _, r in rows for m in final.METRICS]
     sizes = {result["n"] for result, _ in results}
     n = " to ".join(str(k) for k in sorted({min(sizes), max(sizes)}))
@@ -685,9 +744,10 @@ def ragas(theme: str, root: Path) -> Svg:
     )
     c = svg.c
     svg.dot(30, y + 6, c["accent"], r=5.5)
-    svg.text(42, y + 11, "the interval misses 0, for every random seed checked", 13, c["ink2"])
+    total = len(seeds["seeds"])
+    svg.text(42, y + 11, f"the interval misses 0 for all {total} random seeds", 13, c["ink2"])
     svg.dot(400, y + 6, c["surface"], c["muted"], 5.5)
-    svg.text(412, y + 11, "it includes 0, or depends on the random seed", 13, c["ink2"])
+    svg.text(412, y + 11, "it includes 0 for at least one seed", 13, c["ink2"])
     x0, width, top = 290, 440, y + 28
     most = math.ceil(max(abs(v) for r, _ in results for v in r["ci95"]) * 10) / 10
     bottom = top + (30 + 26 * len(rows)) * len(final.METRICS)
@@ -706,7 +766,8 @@ def ragas(theme: str, root: Path) -> Svg:
         for label, row in rows:
             d = row[metric]
             svg.text(x0 - 12, y + 14, label, 12.5, anchor="end")
-            strong = _robust(root, row["new"], metric, d)
+            count, total = count_seeds(seeds, row, metric)
+            strong = count == total
             _interval(svg, y + 10, x, d["ci95"][0], d["diff"], d["ci95"][1], strong)
             svg.text(796, y + 14, f"{d['diff']:+.3f}", 12.5, anchor="end")
             y += 26
@@ -714,9 +775,10 @@ def ragas(theme: str, root: Path) -> Svg:
     return svg.finish(
         bottom + 44,
         f"The intervals aren't adjusted for making {len(results)} comparisons, so even a blue dot "
-        f"isn't proof. Answers: {g['model']} ({g['generator_hardware']}). Evaluator: "
-        f"{e['evaluator']} ({e['evaluator_hardware']}), not checked against experts. Search: "
-        f"{table['hardware']}.",
+        f"isn't proof. An interval that includes 0 doesn't rule out a difference: {n} questions "
+        f"are too few to show small ones. Answers: {g['model']} ({g['generator_hardware']}). "
+        f"Evaluator: {e['evaluator']} ({e['evaluator_hardware']}), not checked against experts. "
+        f"Search: {table['hardware']}.",
     )
 
 
@@ -725,7 +787,7 @@ def ragas(theme: str, root: Path) -> Svg:
 
 def build_figures(root: Path) -> dict[str, str]:
     """File name -> SVG text, for every figure in both themes."""
-    (laptop, laptop_rows), (mac, mac_rows) = by_hardware(collect(root / "results")).items()
+    (laptop, laptop_rows), (mac, mac_rows) = machines(root).values()
     out = {}
     for theme in THEMES:
         for name, svg in {
@@ -753,23 +815,35 @@ def picture(name: str, alt: str) -> str:
     )
 
 
+def _score_and_time(row: dict) -> str:
+    p95 = row["latency_ms"]["total"]["p95"]
+    return f"{row['label']}, {row['recall@1']:.3f}, at {p95:.0f} ms p95"
+
+
+def highest(rows: list[dict]) -> str:
+    """The pipeline with the highest Recall@1, or all of them if there's a tie."""
+    best = max(r["recall@1"] for r in rows)
+    return " and ".join(_score_and_time(r) for r in rows if r["recall@1"] == best)
+
+
+def _bound(value: float) -> str:
+    """An end of an interval. Two decimals would turn a tiny number into 0."""
+    return f"{value:+.4f}" if 0 < abs(value) < 0.005 else f"{value:+.2f}"
+
+
 def retrieval_findings(root: Path) -> str:
     """The retrieval graphs, with what they show in words."""
     parts = []
     names = ("quality-speed-laptop", "quality-speed-mac")
-    groups = by_hardware(collect(root / "results")).items()
-    for name, (hardware, rows) in zip(names, groups, strict=True):
-        best = max(rows, key=lambda r: r["recall@1"])
-        text = (
-            f"highest Recall@1: {best['label']}, {best['recall@1']:.3f}, at "
-            f"{best['latency_ms']['total']['p95']:.0f} ms p95. First row ({rows[0]['label']}): "
-            f"{rows[0]['recall@1']:.3f}, at {rows[0]['latency_ms']['total']['p95']:.0f} ms p95"
-        )
+    for name, (hardware, rows) in zip(names, machines(root).values(), strict=True):
+        baseline = next(r for r in rows if r["system"] == "bm25")
+        text = f"highest Recall@1: {highest(rows)}. Baseline: {_score_and_time(baseline)}"
         parts += [
             picture(name, f"Quality and speed on {hardware}: {text}"),
             f"- **{hardware}:** {text}.",
         ]
-    _, ranks = load_ranks(root)
+    hardware, ranks = load_ranks(root)
+    n = len(next(iter(ranks.values())))
     table = [
         "| Pipeline (Mac) | First | " + " | ".join(name for name, _, _ in BANDS) + " |",
         "|---|---|---|---|---|",
@@ -781,7 +855,11 @@ def retrieval_findings(root: Path) -> str:
         table.append(f"| {label} | {first} | " + " | ".join(map(str, counts)) + " |")
         short.append(f"{label}: {sum(counts)}")
     parts += [
-        picture("not-first", "How often the right abstract isn't first. " + "; ".join(short)),
+        picture(
+            "not-first",
+            f"How often the right abstract isn't first, out of {n:,} questions on {hardware}. "
+            + "; ".join(short),
+        ),
         "\n".join(table),
     ]
     rows = [r for _, family in load_differences(root) for r in family]
@@ -793,7 +871,8 @@ def retrieval_findings(root: Path) -> str:
             "In points: " + "; ".join(points),
         ),
         f"- **{len(points)} of the {len(rows)} differences are clear** (Holm-adjusted p below "
-        "0.05). In points of Recall@1:\n"
+        f"0.05). The graph shows every comparison that's part of a Holm adjustment. In "
+        "points of Recall@1:\n"
         + "\n".join(f"  - {p}" for p in points)
         + "\n- **The rest aren't clear:** they could be chance. That doesn't prove there's no "
         "difference.",
@@ -814,35 +893,43 @@ def answer_findings(root: Path) -> str:
         f"{gold_maybe} times. Both agree on maybe {counts['maybe', 'maybe']} times"
     )
     _, rows = _ragas(root)
+    seeds = _json(root, SEEDS)
     results = [(label, r, m, r[m]) for label, r in rows for m in final.METRICS]
-    checks = _seed_checks(root)
-    found, depends = [], []
+    sizes = sorted({d["n"] for *_, d in results})
+    questions = f"{sizes[0]} to {sizes[-1]}" if len(sizes) > 1 else str(sizes[0])
+    found, depends, includes = [], [], []
     for label, row, metric, d in results:
+        low, high = map(_bound, d["ci95"])
         line = (
             f"{label}, {RAGAS_NAMES[metric].lower()}: {d['diff']:+.3f} "
-            f"(95% interval {d['ci95'][0]:+.2f} to {d['ci95'][1]:+.2f})"
+            f"(95% interval {low} to {high})"
         )
-        count, total = checks.get((row["new"], metric), (0, 0))
-        if _robust(root, row["new"], metric, d):
+        count, total = count_seeds(seeds, row, metric)
+        if count == total:
             found.append(line)
-        elif 0 < count < total:
+        elif count:
             depends.append(f"{line}. It misses 0 for {count} of {total} random seeds")
-    includes = len(results) - len(found) - len(depends)
-    summary = f"{includes} of the {len(results)} intervals clearly include 0"
+        else:
+            includes.append(line)
+    summary = (
+        f"{len(includes)} of the {len(results)} intervals include 0 for all "
+        f"{len(seeds['seeds'])} random seeds ({questions} questions)"
+    )
+    limit = "That doesn't rule out a difference: with so few questions, small ones can't be shown"
     return "\n\n".join(
         [
             picture("answers", f"The model's answers against the experts' labels: {text}"),
             f"- **Answers to all {s['n']:,} questions:** {text}.",
             picture(
                 "ragas",
-                f"RAGAS differences from hybrid search with reranking. {summary}. "
+                f"RAGAS differences from hybrid search with reranking. {summary}. {limit}. "
                 + "; ".join(found + depends),
             ),
-            f"- **RAGAS differences from hybrid search + reranking:** {summary}.\n"
-            + "".join(f"- **Misses 0:** {line}.\n" for line in found)
+            f"- **RAGAS differences from hybrid search + reranking:** {summary}. {limit}.\n"
+            + "".join(f"- **Misses 0 for every seed:** {line}.\n" for line in found)
             + "".join(f"- **Depends on the random seed:** {line}.\n" for line in depends)
-            + f"- The intervals aren't adjusted for making {len(results)} comparisons, so none of "
-            "this is proof.",
+            + f"- The intervals aren't adjusted for making {len(results)} comparisons, so missing "
+            "0 isn't proof of a difference either.",
         ]
     )
 
@@ -851,6 +938,7 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--root", type=Path, default=REPO_ROOT, help="the repository folder")
     root = ap.parse_args(argv).root
+    verify(root / "results")
     figures = build_figures(root)
     readme = root / "README.md"
     text = splice(readme.read_text(encoding="utf-8"), retrieval_findings(root), RETRIEVAL)
