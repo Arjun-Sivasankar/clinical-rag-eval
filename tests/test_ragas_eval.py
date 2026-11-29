@@ -5,8 +5,15 @@ skipped when it is not installed (as in CI).
 """
 
 import asyncio
+import json
 import math
+import os
+import subprocess
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
+import httpx
 import pytest
 
 from clinical_rag.ragas_eval import samples_from_generations, summarise_scores
@@ -45,6 +52,58 @@ def test_summarise_scores_ignores_failures():
     s = summarise_scores(scores)
     assert s["n"] == 2 and s["faithfulness"] == 0.5 and s["context_recall"] == 0.5
     assert s["context_recall_failed"] == 1 and s["answer_correctness"] == pytest.approx(0.3)
+
+
+def test_usage_tracking_is_off_even_if_the_environment_turns_it_on():
+    code = "import clinical_rag.ragas_eval, os; print(os.environ['RAGAS_DO_NOT_TRACK'])"
+    env = {**os.environ, "RAGAS_DO_NOT_TRACK": "false"}
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
+    assert out.stdout.strip() == "true", out.stderr
+
+
+def _thinking_check(message):
+    from clinical_rag.ragas_eval import check_thinking_off
+
+    def handler(request):
+        assert json.loads(request.content)["chat_template_kwargs"] == {"enable_thinking": False}
+        return httpx.Response(200, json={"choices": [{"message": message}]})
+
+    check_thinking_off("http://test/v1", "m", transport=httpx.MockTransport(handler))
+
+
+@pytest.mark.parametrize("content", ["yes", "<think>\n\n</think>\n\nyes"])
+def test_replies_without_reasoning_pass_the_thinking_check(content):
+    _thinking_check({"content": content})
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        {"content": "<think>17 is odd</think>yes"},
+        {"content": "<think>17 is odd"},  # cut off at the token limit
+        {"content": "yes", "reasoning": "17 is odd"},
+        {"content": None, "reasoning_content": "17 is odd"},
+    ],
+)
+def test_reasoning_fails_the_thinking_check(message):
+    with pytest.raises(ValueError, match="reasoning"):
+        _thinking_check(message)
+
+
+def test_ragas_command_refuses_answers_made_from_other_data(tmp_path, monkeypatch):
+    from clinical_rag.cli import main
+
+    for name in ("queries", "docs"):
+        (tmp_path / f"{name}.parquet").write_bytes(name.encode())
+    (tmp_path / "gen.jsonl").write_text("")
+    (tmp_path / "gen.config.json").write_text('{"queries_sha256": "x", "docs_sha256": "y"}')
+    monkeypatch.setenv("CRAG_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("CRAG_RESULTS_DIR", str(tmp_path))
+    args = ["--base-url", "http://127.0.0.1:9/v1", "--model", "m", "--model-revision", "r"]
+    args += ["--backend", "b", "--evaluator-hardware", "h", "--name", "scores"]
+    with pytest.raises(SystemExit, match="other questions or abstracts"):
+        main(["ragas", "--generations", "gen", *args])
+    assert not (tmp_path / "scores.config.json").exists()
 
 
 ragas = pytest.importorskip("ragas")
@@ -160,3 +219,63 @@ def test_check_endpoint_fails_fast():
 
     with pytest.raises(EvaluatorDown):
         check_endpoint("http://127.0.0.1:9/v1", timeout=0.5)  # nothing listens on port 9
+
+
+def test_ragas_itself_reports_no_usage():
+    from ragas._analytics import do_not_track
+
+    assert do_not_track()
+
+
+def test_no_evaluator_is_made_while_tracking_is_on(monkeypatch):
+    from clinical_rag.ragas_eval import make_llm
+
+    monkeypatch.setattr("ragas._analytics.do_not_track", lambda: False)
+    with pytest.raises(RuntimeError, match="tracking"):
+        make_llm("http://127.0.0.1:9/v1", "m")
+
+
+def test_evaluator_requests_turn_thinking_off():
+    from ragas.metrics.collections.context_recall.util import ContextRecallOutput
+
+    from clinical_rag.ragas_eval import make_llm
+
+    seen: list = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            reply = json.dumps(REPLIES["ContextRecallOutput"])
+            message = {"role": "assistant", "content": f"```json\n{reply}\n```"}
+            choice = {"index": 0, "finish_reason": "stop", "message": message}
+            usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
+            data = json.dumps(
+                {
+                    "id": "x",
+                    "object": "chat.completion",
+                    "created": 0,
+                    "model": "m",
+                    "choices": [choice],
+                    "usage": usage,
+                }
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        llm = make_llm(f"http://127.0.0.1:{server.server_port}/v1", "m", max_tokens=77)
+        out = asyncio.run(llm.agenerate("prompt", ContextRecallOutput))
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert [c.attributed for c in out.classifications] == [1, 1, 0]
+    assert seen[0]["chat_template_kwargs"] == {"enable_thinking": False}
+    assert seen[0]["max_tokens"] == 77 and seen[0]["temperature"] == 0.0

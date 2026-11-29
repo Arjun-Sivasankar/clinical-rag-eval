@@ -18,9 +18,17 @@ from __future__ import annotations
 
 import asyncio
 import math
+import os
+import time
 from collections.abc import Mapping, Sequence
 
+import httpx
+
 from .generate import strip_think
+
+# RAGAS sends usage events (model and metric names, counts) to its makers unless this is set. It
+# reads the variable only once, so it's set before RAGAS is imported.
+os.environ["RAGAS_DO_NOT_TRACK"] = "true"
 
 METRICS = ("faithfulness", "context_recall", "answer_correctness")
 
@@ -56,11 +64,15 @@ def samples_from_generations(
 
 def make_llm(base_url: str, model: str, api_key: str = "EMPTY", max_tokens: int = 1024):
     """Evaluator LLM for RAGAS behind an OpenAI-compatible endpoint. MD_JSON mode asks for JSON
-    in a fenced block, which works without server-side structured-output support."""
+    in a fenced block, which works without server-side structured-output support. Thinking is
+    turned off (Qwen3), as for the generator: it would use up `max_tokens` before the JSON."""
     import instructor
     from openai import AsyncOpenAI
+    from ragas._analytics import do_not_track
     from ragas.llms import llm_factory
 
+    if not do_not_track():  # also catches a renamed variable or one that was read too early
+        raise RuntimeError("RAGAS usage tracking is on; not sending anything")
     client = AsyncOpenAI(base_url=base_url, api_key=api_key)
     return llm_factory(
         model,
@@ -69,6 +81,7 @@ def make_llm(base_url: str, model: str, api_key: str = "EMPTY", max_tokens: int 
         mode=instructor.Mode.MD_JSON,
         temperature=0.0,
         max_tokens=max_tokens,
+        extra_body={"chat_template_kwargs": {"enable_thinking": False}},
     )
 
 
@@ -90,6 +103,7 @@ def make_metrics(llm, embeddings) -> dict:
 
 async def _score_one(sample: dict, metrics: dict) -> dict:
     out = {"qid": sample["qid"]}
+    start = time.perf_counter()
     calls = {
         "faithfulness": lambda m: m.ascore(
             user_input=sample["user_input"],
@@ -113,6 +127,7 @@ async def _score_one(sample: dict, metrics: dict) -> dict:
         except Exception as e:  # noqa: BLE001  - a bad evaluator reply must not stop the run
             out[name] = float("nan")
             out[f"{name}_error"] = f"{type(e).__name__}: {e}"[:300]
+    out["seconds"] = round(time.perf_counter() - start, 2)
     return out
 
 
@@ -133,12 +148,40 @@ class EvaluatorDown(RuntimeError):
 
 def check_endpoint(base_url: str, timeout: float = 10.0) -> None:
     """Fail fast on a wrong URL or a server that is down, before any sample is scored."""
-    import httpx
-
     try:
         httpx.get(base_url.rstrip("/") + "/models", timeout=timeout).raise_for_status()
     except httpx.HTTPError as e:
         raise EvaluatorDown(f"evaluator at {base_url} not usable: {e!r}") from e
+
+
+def check_thinking_off(
+    base_url: str,
+    model: str,
+    timeout: float = 120.0,
+    transport: httpx.BaseTransport | None = None,
+) -> None:
+    """A server can ignore `enable_thinking`, so ask it one question and look for reasoning."""
+    body = {
+        "model": model,
+        "messages": [{"role": "user", "content": "Is 17 a prime number? Answer yes or no."}],
+        "max_tokens": 64,
+        "temperature": 0.0,
+        "chat_template_kwargs": {"enable_thinking": False},
+    }
+    try:
+        with httpx.Client(timeout=timeout, transport=transport) as http:
+            r = http.post(base_url.rstrip("/") + "/chat/completions", json=body)
+        r.raise_for_status()
+    except httpx.HTTPError as e:
+        raise EvaluatorDown(f"evaluator at {base_url} not usable: {e!r}") from e
+    message = r.json()["choices"][0]["message"]
+    reasoning = message.get("reasoning") or message.get("reasoning_content") or ""
+    text = message.get("content") or ""
+    if "<think>" in text.lower():
+        # an empty <think></think> block is how Qwen3 marks that thinking is off
+        reasoning += text.lower().split("<think>", 1)[1].split("</think>", 1)[0]
+    if reasoning.strip():
+        raise ValueError(f"{model} returned reasoning although thinking is off")
 
 
 def all_failed(row: dict, metrics: Sequence[str]) -> bool:

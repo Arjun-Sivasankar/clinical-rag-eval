@@ -530,9 +530,12 @@ def cmd_ragas(args) -> None:
     from datetime import UTC, datetime
     from importlib.metadata import version
 
+    from .encoders import resolve_device
+    from .metrics import percentiles
     from .rag import open_run
     from .ragas_eval import (
         check_endpoint,
+        check_thinking_off,
         make_embeddings,
         make_llm,
         make_metrics,
@@ -542,10 +545,14 @@ def cmd_ragas(args) -> None:
     )
 
     s = get_settings()
-    gen_rows = [
-        json.loads(line)
-        for line in (s.results_dir / f"{args.generations}.jsonl").read_text("utf-8").splitlines()
-    ]
+    gen_path = s.results_dir / f"{args.generations}.jsonl"
+    gen_bytes = gen_path.read_bytes()  # read once, so the checksum covers exactly these rows
+    gen_rows = [json.loads(line) for line in gen_bytes.decode("utf-8").splitlines()]
+    gen_config = json.loads(gen_path.with_suffix(".config.json").read_text("utf-8"))
+    inputs = _input_hashes(s)
+    if any(gen_config.get(k) != v for k, v in inputs.items()):
+        raise SystemExit(f"{args.generations} was made from other questions or abstracts")
+    device = resolve_device(s.device)
     queries = pd.read_parquet(s.data_dir / "queries.parquet").set_index("qid")
     samples = samples_from_generations(
         gen_rows, queries["question"], queries["long_answer"], _load_parents()
@@ -555,15 +562,26 @@ def cmd_ragas(args) -> None:
     rows_path = s.results_dir / f"{args.name}.jsonl"
     config = {
         "generations": args.generations,
+        "generations_sha256": hashlib.sha256(gen_bytes).hexdigest()[:16],
+        **inputs,
         "evaluator": args.model,
+        "evaluator_revision": args.model_revision,
+        "evaluator_thinking": False,
+        "evaluator_max_tokens": args.max_tokens,
+        "concurrency": args.workers,
         "evaluator_backend": args.backend,
         "evaluator_hardware": args.evaluator_hardware,
         "embeddings": args.embeddings,
+        "embeddings_device": device,
         "ragas": version("ragas"),
+        "packages": {
+            x: version(x) for x in ("instructor", "openai", "sentence-transformers", "torch")
+        },
     }
     done = open_run(rows_path, config)
     todo = [x for x in samples if x["qid"] not in done]
     check_endpoint(args.base_url)  # fail fast on a wrong URL or a server that is down
+    check_thinking_off(args.base_url, args.model)
 
     with open(rows_path, "a", encoding="utf-8", newline="\n") as f:
 
@@ -576,7 +594,8 @@ def cmd_ragas(args) -> None:
 
         async def run():  # one event loop for the whole run; the async client is bound to it
             metrics = make_metrics(
-                make_llm(args.base_url, args.model), make_embeddings(args.embeddings)
+                make_llm(args.base_url, args.model, max_tokens=args.max_tokens),
+                make_embeddings(args.embeddings, device),
             )
             await score_in_batches(todo, metrics, args.batch, args.workers, save)
 
@@ -586,12 +605,15 @@ def cmd_ragas(args) -> None:
         **config,
         "finished_utc": datetime.now(UTC).isoformat(timespec="seconds"),
     }
+    summary = summarise_scores(scores)
+    # With several workers, samples wait for each other, so this is not evaluator compute time.
+    summary["seconds_per_sample"] = percentiles([x["seconds"] for x in scores])
     (s.results_dir / f"{args.name}.json").write_text(
-        json.dumps({"meta": meta, "summary": summarise_scores(scores)}, indent=2) + "\n",
+        json.dumps({"meta": meta, "summary": summary}, indent=2) + "\n",
         encoding="utf-8",
         newline="\n",
     )
-    log.info("%s: %s", args.name, summarise_scores(scores))
+    log.info("%s: %s", args.name, summary)
 
 
 def cmd_bench_server(args) -> None:
@@ -732,9 +754,11 @@ def main(argv: list[str] | None = None) -> None:
     pr.add_argument("--generations", required=True, help="name of a `generate` run in results/")
     pr.add_argument("--base-url", required=True, help="evaluator LLM, OpenAI-compatible")
     pr.add_argument("--model", required=True)
+    pr.add_argument("--model-revision", required=True, help="model commit the server loaded")
     pr.add_argument("--backend", required=True)
     pr.add_argument("--evaluator-hardware", required=True)
     pr.add_argument("--embeddings", default="BAAI/bge-small-en-v1.5")
+    pr.add_argument("--max-tokens", type=int, default=1024, help="per evaluator reply")
     pr.add_argument("--workers", type=int, default=2, help="concurrent samples")
     pr.add_argument("--batch", type=int, default=20, help="samples per saved batch")
     pr.add_argument("--limit", type=int, default=0)
