@@ -20,8 +20,9 @@ rebuilt from `results/` on every change).
 
 **Status:** retrieval (M1), reranking (M2), the model server, the query-rewriting comparison, the
 answers to all 1,000 questions and the API in Docker are done. So are the RAGAS scores, for 30
-questions per pipeline. The LLM judge has been checked against the experts' labels with a small
-local model, and it isn't good enough to use (see [Answer quality](#answer-quality-m3)). A recorded
+questions per pipeline. The LLM judge has been checked against the experts' labels: the small
+local model isn't good enough to use, and GLM-5.3 through the OpenCode Go API agrees with the
+experts on about four questions in five (see [Answer quality](#answer-quality-m3)). A recorded
 Langfuse trace comes next. The demo
 (`space/`) works locally, but isn't published. See the
 [milestones](https://github.com/Arjun-Sivasankar/clinical-rag-eval/milestones).
@@ -345,11 +346,14 @@ The RAGAS scores cover the first 30 questions in dataset order, the same ones in
 
 ### Checking the LLM judge against the experts
 
-Judge: `mlx-community/Qwen3-4B-4bit` (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX 4-bit). For each of 1,000 questions, it read the question and the article's own conclusion, and said whether that conclusion answers yes, no or maybe. This checks the judge, not the pipeline's answers.
+For each question, a judge read the question and the article's own conclusion, and said whether that conclusion answers yes, no or maybe. This checks the judges, not the pipeline's answers. Every judge got the same prompt. Always saying "yes" would agree with the experts on 552 of 1,000 questions (0.552), with a kappa of 0.
 
-| Questions | Agrees with the experts | Cohen's kappa | Says maybe | p50 / p95 (ms) |
-|---|---|---|---|---|
-| 1,000 | 0.323 | 0.162 | 760 | 404 / 496 |
+| Judge | Where it ran | Reasoning | Reply limit (tokens) | Questions | Agrees with the experts | Cohen's kappa | Says maybe | No label found | p50 / p95 (ms) | API cost (list price) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `mlx-community/Qwen3-4B-4bit` | mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX 4-bit | off | 32 | 1,000 | 0.323 | 0.162 | 760 | 0 | 404 / 496 | none (local) |
+| `glm-5.3` | OpenCode Go API; hosted API (OpenCode Go); hardware and precision unknown | on | 2,048 | 1,000 | 0.790 | 0.651 | 176 | 4 | 6042 / 11989 | $1.10 |
+
+`mlx-community/Qwen3-4B-4bit`:
 
 | Experts' label | Judge: yes | Judge: no | Judge: maybe | No label found |
 |---|---|---|---|---|
@@ -357,7 +361,15 @@ Judge: `mlx-community/Qwen3-4B-4bit` (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 
 | no | 5 | 107 | 226 | 0 |
 | maybe | 7 | 3 | 100 | 0 |
 
-The judge says maybe 760 times, and the experts 110 times. When it says yes or no (240 times), it agrees with the experts 223 times. Cohen's kappa is agreement beyond chance: 0 is chance, and 1 is full agreement.
+`glm-5.3`:
+
+| Experts' label | Judge: yes | Judge: no | Judge: maybe | No label found |
+|---|---|---|---|---|
+| yes | 437 | 20 | 94 | 1 |
+| no | 9 | 299 | 28 | 2 |
+| maybe | 33 | 22 | 54 | 1 |
+
+`mlx-community/Qwen3-4B-4bit` says maybe 760 times, and the experts 110 times. When it says yes or no (240 times), it agrees with the experts 223 times. `glm-5.3` says maybe 176 times, and the experts 110 times. When it says yes or no (820 times), it agrees with the experts 736 times. 4 replies had no label, and 4 of them used the whole limit of 2,048 tokens while still reasoning. Its 1,000 calls used 154,807 input and 201,796 output tokens (196,817 of them reasoning): $1.10 at the provider's list price, and $0.33 of the OpenCode Go plan's allowance. Cohen's kappa is agreement beyond chance: 0 is chance, and 1 is full agreement.
 <!-- answers:end -->
 
 </details>
@@ -387,15 +399,18 @@ The judge says maybe 760 times, and the experts 110 times. When it says yes or n
   seeds (`results/m3_ragas_bootstrap_seeds.json`). The intervals aren't adjusted for making 12
   comparisons, so this isn't enough to name a winner. Better retrieval scores (over all 1,000 questions) didn't
   clearly mean better RAGAS scores (over 30). All 12 are in `results/m3_ragas_significance.json`.
-- **This LLM judge (Qwen3-4B, 4-bit, one prompt) isn't reliable enough to use.** It answers
-  "maybe" for most questions, even though it reads the article's own conclusion. So on accuracy it
-  agrees with the experts far less often than always saying "yes" would, although its kappa is
-  above the 0 that always saying "yes" gets. When it does say yes or no, it's usually right. The
-  answer model has the same habit. None of the possible causes is tested: the wording about
-  "maybe" in the prompt, the small 4-bit model, thinking being turned off, or the limit of 32
-  tokens for a reply. The prompt wasn't changed after seeing this result, because there are no
-  held-out questions to tune it on. So the pipeline's answers are still scored by reading their
-  `Answer:` line, not by the judge. A larger judge (8B, in `notebooks/`) hasn't been run.
+- **The judge needs a stronger model than the Mac can run.** Both judges got the same prompt
+  (unchanged since 29 Nov). The local Qwen3-4B (4-bit, thinking off, replies of up to 32 tokens)
+  answers "maybe" for most questions, so on accuracy it agrees with the experts far less often
+  than always saying "yes" would. GLM-5.3 through the OpenCode Go API (reasoning on, up to 2,048
+  tokens) says "maybe" far less often, and agrees with the experts on about four questions in five.
+  So the prompt alone doesn't cause the "maybe" habit: the model, its reasoning, or both do, and
+  these runs don't separate them. GLM-5.3 still disagrees on about one question in five, most
+  often by saying "maybe" where the experts said "yes", and it gets only about half of the
+  experts' "maybe" questions. It's one run of a hosted model whose hardware and precision aren't
+  known. The prompt wasn't changed after either result, because there are no held-out questions to
+  tune it on. The pipeline's answers are still scored by reading their `Answer:` line, not by a
+  judge. The 8B judge in `notebooks/` hasn't been run.
 - The RAGAS evaluator is a 4B model, quantized to 4 bits, that hasn't been checked against
   experts. The same model, used as the yes/no/maybe judge, agreed poorly with the experts (see
   above), so treat the RAGAS scores with extra care. The scores depend on it and on the RAGAS version, so compare them only within this

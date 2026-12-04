@@ -18,7 +18,7 @@ from pathlib import Path
 
 from . import final
 from .config import REPO_ROOT
-from .generate import has_special_token
+from .generate import has_special_token, usage_totals
 from .judge import agreement
 from .metrics import percentiles
 from .rag import summarise
@@ -149,6 +149,9 @@ def check_judge(results: Path, name: str = final.JUDGE) -> None:
     saved = _json(results, name)["agreement"]
     if not same(again, {k: saved.get(k) for k in again}):
         raise ValueError(f"{name}'s rows don't add up to its saved agreement")
+    usage = _json(results, name)["meta"].get("usage")
+    if usage is not None and not same(usage_totals(rows), usage):
+        raise ValueError(f"{name}'s rows don't add up to its saved usage")
 
 
 def verify(results: Path) -> None:
@@ -158,7 +161,8 @@ def verify(results: Path) -> None:
     generations = [_json(results, name)["meta"]["generations"] for name in ragas]
     check_answers(results, dict.fromkeys([final.ANSWERS, *generations]))
     check_ragas(results, ragas)
-    check_judge(results)
+    for name in final.JUDGES:
+        check_judge(results, name)
     final.ablation(results)  # the runs behind each row belong together
 
 
