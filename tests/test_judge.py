@@ -37,10 +37,12 @@ def test_judge_reads_label_from_fake_server():
         return httpx.Response(200, json={"choices": [{"message": {"content": "Answer: maybe"}}]})
 
     llm = LLMClient("http://fake/v1", "j", transport=httpx.MockTransport(handler))
-    label, raw, ms = judge(llm, "Does X work?", "Results were inconsistent across trials.")
-    assert label == "maybe" and raw == "Answer: maybe" and ms >= 0
+    label, raw, ms, usage = judge(llm, "Does X work?", "Results were inconsistent across trials.")
+    assert label == "maybe" and raw == "Answer: maybe" and ms >= 0 and usage == {}
     user = seen[0]["messages"][-1]["content"]
     assert "Does X work?" in user and "inconsistent" in user and seen[0]["max_tokens"] == 32
+    judge(llm, "Does X work?", "Yes.", max_tokens=600)  # room for a hosted model's reasoning
+    assert seen[1]["max_tokens"] == 600
 
 
 def test_judge_messages_format():

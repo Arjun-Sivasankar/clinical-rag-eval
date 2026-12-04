@@ -493,9 +493,10 @@ def cmd_judge_validate(args) -> None:
 
     from tqdm import tqdm
 
-    from .generate import STOP, LLMClient, has_special_token
-    from .judge import agreement, judge
+    from .generate import STOP, BudgetExceeded, LLMClient, has_special_token, usage_totals
+    from .judge import agreement, judge, judge_messages
     from .metrics import percentiles
+    from .providers import PROVIDERS, USER_AGENT, api_key
     from .rag import open_run
 
     s = get_settings()
@@ -503,32 +504,76 @@ def cmd_judge_validate(args) -> None:
     if args.limit_queries:
         queries = queries.head(args.limit_queries)
     rows_path = s.results_dir / f"{args.name}.jsonl"
-    config = {"model": args.model, "backend": args.backend, "task": "validate", "stop": list(STOP)}
+    hosted = PROVIDERS[args.provider] if args.provider else None
+    base_url = args.base_url or (hosted and hosted["base_url"])
+    backend = args.backend or (hosted and hosted["backend"])
+    hardware = args.judge_hardware or (hosted and hosted["hardware"])
+    if not (base_url and backend and hardware):
+        raise SystemExit("give --base-url, --backend and --judge-hardware, or a --provider")
+    # a hosted model gets no Qwen-specific request fields: its own defaults apply
+    stop = [] if hosted else list(STOP)
+    config = {
+        "model": args.model,
+        "backend": backend,
+        "task": "validate",
+        "stop": stop,
+        "prompt_sha256": _prompt_sha256(judge_messages("Q", "T")),
+        "queries_sha256": _input_hashes(s)["queries_sha256"],
+    }
     if args.model_revision:
         config["model_revision"] = args.model_revision
+    if hosted:
+        config |= {"provider": args.provider, "base_url": base_url}
+    if args.max_tokens != 32:
+        config["max_tokens"] = args.max_tokens
     done = open_run(rows_path, config)
-    with (
-        LLMClient(args.base_url, args.model) as llm,
-        open(rows_path, "a", encoding="utf-8", newline="\n") as f,
-    ):
+    if hosted:
+        llm = LLMClient(
+            base_url,
+            args.model,
+            api_key=api_key(),
+            extra_body={},
+            headers={"User-Agent": USER_AGENT},
+            session_header=hosted["session_header"],
+            max_allowance=args.max_allowance,
+            spent=sum(r.get("usage", {}).get("allowance", 0.0) for r in done.values()),
+        )
+    else:
+        llm = LLMClient(base_url, args.model)
+    stopped = None
+    with llm, open(rows_path, "a", encoding="utf-8", newline="\n") as f:
         for row in tqdm(queries.itertuples(index=False), total=len(queries), desc=args.name):
             if row.qid in done:
                 continue
-            label, raw, ms = judge(llm, row.question, row.long_answer)
+            try:
+                label, raw, ms, usage = judge(
+                    llm, row.question, row.long_answer, max_tokens=args.max_tokens
+                )
+            except BudgetExceeded as e:
+                stopped = str(e)
+                break
             out = {"qid": row.qid, "gold": row.final_decision, "judge": label, "raw": raw, "ms": ms}
+            if usage:
+                out["usage"] = usage
             f.write(json.dumps(out) + "\n")
             f.flush()
             done[row.qid] = out
     rows = [done[q] for q in queries["qid"] if q in done]
+    if stopped:
+        # no summary for part of a run: the rows stay, and the same command resumes it
+        raise SystemExit(f"{args.name}: {stopped}; {len(rows)} of {len(queries)} rows saved")
     result = agreement([r["gold"] for r in rows], [r["judge"] for r in rows])
     result["latency_ms"] = percentiles([r["ms"] for r in rows])
     result["special_token_replies"] = sum(has_special_token(r["raw"]) for r in rows)
     meta = {
         "model": args.model,
         "model_revision": args.model_revision,
-        "backend": args.backend,
-        "stop": list(STOP),
-        "judge_hardware": args.judge_hardware,
+        "backend": backend,
+        "stop": stop,
+        "judge_hardware": hardware,
+        "max_tokens": args.max_tokens,
+        **({"provider": args.provider} if hosted else {}),
+        **({"usage": usage_totals(rows)} if any("usage" in r for r in rows) else {}),
         "input": "question + PubMedQA long_answer (reference conclusion)",
         "finished_utc": datetime.now(UTC).isoformat(timespec="seconds"),
     }
@@ -713,6 +758,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     p = argparse.ArgumentParser(prog="crag", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
+    from .providers import PROVIDERS
 
     pp = sub.add_parser("prepare", help="download PubMedQA, build corpus, chunk")
     pp.add_argument("--max-docs", type=int, default=0, help="subset: all gold docs + distractors")
@@ -775,11 +821,16 @@ def main(argv: list[str] | None = None) -> None:
     pw.set_defaults(fn=cmd_rewrite)
 
     pj = sub.add_parser("judge-validate", help="judge agreement with expert labels (resumable)")
-    pj.add_argument("--base-url", required=True)
+    pj.add_argument("--provider", choices=sorted(PROVIDERS), help="a hosted API instead")
+    pj.add_argument("--base-url", help="OpenAI-compatible API (not needed with --provider)")
     pj.add_argument("--model", required=True)
     pj.add_argument("--model-revision", default="", help="model commit the server loaded")
-    pj.add_argument("--backend", required=True)
-    pj.add_argument("--judge-hardware", required=True)
+    pj.add_argument("--backend", help="server and version (not needed with --provider)")
+    pj.add_argument("--judge-hardware", help="not needed with --provider")
+    pj.add_argument("--max-tokens", type=int, default=32, help="reply limit, with reasoning")
+    pj.add_argument(
+        "--max-allowance", type=float, help="stop once the run has used this much (USD)"
+    )
     pj.add_argument("--limit-queries", type=int, default=0)
     pj.add_argument("--name", required=True)
     pj.set_defaults(fn=cmd_judge_validate)

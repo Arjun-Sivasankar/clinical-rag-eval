@@ -522,6 +522,16 @@ python -m clinical_rag.cli judge-validate --base-url http://127.0.0.1:8081/v1 \
   --name m3_judge_validate_qwen3-4b-4bit      # start a fresh server for this too
 ```
 
+The judge check can also use a hosted model through the OpenCode Go API, with no local server.
+The key is read from `CRAG_LLM_API_KEY` and never written to a file. Every row saves the call's
+tokens and the cost the API reports, and `--max-allowance` stops the run before the next call once
+it has used that many US dollars of the plan's allowance. The same command resumes it.
+
+```bash
+CRAG_LLM_API_KEY=... python -m clinical_rag.cli judge-validate --provider opencode-go \
+  --model <model> --max-tokens 2048 --max-allowance 1.00 --name m3_judge_validate_<model>
+```
+
 | Row | `--system` | Answers (`--name`) | Scores (`--name`) |
 |---|---|---|---|
 | BM25 | `bm25` | `m3_generate_bm25` | `m3_ragas_bm25` |

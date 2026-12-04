@@ -12,6 +12,7 @@ import re
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from uuid import uuid4
 
 import httpx
 
@@ -45,12 +46,32 @@ class LLMError(RuntimeError):
     """The generator server failed or could not be reached (after retries)."""
 
 
+class BudgetExceeded(LLMError):
+    """The run's spending cap is reached, so no further call is made."""
+
+
 @dataclass
 class Completion:
     text: str
     latency_ms: float
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    reasoning_tokens: int | None = None
+    # what a hosted provider reports for the call, in US dollars: `allowance` is what it took
+    # from the plan's allowance (OpenCode Go), `list_cost` the provider's list price
+    allowance: float | None = None
+    list_cost: float | None = None
+
+    def usage(self) -> dict:
+        """Token counts and cost for a saved row, without the ones the server didn't report."""
+        counts = {
+            "input": self.prompt_tokens,
+            "output": self.completion_tokens,
+            "reasoning": self.reasoning_tokens,
+            "allowance": self.allowance,
+            "list_cost": self.list_cost,
+        }
+        return {k: v for k, v in counts.items() if v is not None}
 
 
 def token_usage(c: Completion) -> dict[str, int]:
@@ -65,20 +86,30 @@ class LLMClient:
 
     base_url: str
     model: str
-    api_key: str = "EMPTY"
+    api_key: str = field(default="EMPTY", repr=False)
     timeout: float = 120.0
     retries: int = 3
     backoff_s: float = 2.0
     extra_body: dict = field(default_factory=lambda: dict(REQUEST_DEFAULTS))
     transport: httpx.BaseTransport | None = field(default=None, repr=False)
+    headers: dict = field(default_factory=dict)
+    # a fresh id in this header for every request (hosted providers that ask for one)
+    session_header: str | None = None
+    # stop before a call once `spent` (the provider's reported allowance, in US dollars) reaches
+    # this; `spent` starts at what a resumed run has already used
+    max_allowance: float | None = None
+    spent: float = 0.0
 
     def __post_init__(self) -> None:
         self._http = httpx.Client(
             base_url=self.base_url.rstrip("/"),
             timeout=self.timeout,
             transport=self.transport,
-            headers={"Authorization": f"Bearer {self.api_key}"},
+            headers={**self.headers, "Authorization": f"Bearer {self.api_key}"},
         )
+
+    def __repr__(self) -> str:  # never shows the key
+        return f"LLMClient(base_url={self.base_url!r}, model={self.model!r})"
 
     def close(self) -> None:
         self._http.close()
@@ -102,10 +133,15 @@ class LLMClient:
             "temperature": temperature,
             **self.extra_body,
         }
+        if self.max_allowance is not None and self.spent >= self.max_allowance:
+            raise BudgetExceeded(
+                f"spending cap reached: {self.spent:.4f} of {self.max_allowance:.4f} USD"
+            )
         for attempt in range(self.retries + 1):
             t0 = time.perf_counter()
+            headers = {self.session_header: str(uuid4())} if self.session_header else None
             try:
-                r = self._http.post("/chat/completions", json=body)
+                r = self._http.post("/chat/completions", json=body, headers=headers)
             except httpx.TransportError as e:  # connection refused, timeout, ...
                 if attempt == self.retries:
                     raise LLMError(f"LLM server unreachable: {e!r}") from e
@@ -117,12 +153,30 @@ class LLMClient:
             time.sleep(self.backoff_s * 2**attempt)
         data = r.json()
         usage = data.get("usage") or {}
-        return Completion(
+        billed = usage.get("opencode") or {}
+        c = Completion(
             text=data["choices"][0]["message"].get("content") or "",
             latency_ms=(time.perf_counter() - t0) * 1000.0,
             prompt_tokens=usage.get("prompt_tokens"),
             completion_tokens=usage.get("completion_tokens"),
+            reasoning_tokens=(usage.get("completion_tokens_details") or {}).get("reasoning_tokens"),
+            allowance=billed.get("allowance"),
+            list_cost=billed.get("list_cost"),
         )
+        self.spent += c.allowance or 0.0
+        return c
+
+
+def usage_totals(rows: Sequence[dict]) -> dict:
+    """Calls and summed token use and cost over saved rows that have a `usage` record."""
+    used = [r["usage"] for r in rows if r.get("usage")]
+    totals: dict = {"calls": len(used)}
+    for key in ("input", "output", "reasoning", "allowance", "list_cost"):
+        values = [u[key] for u in used if key in u]
+        if values:
+            costs = key in ("allowance", "list_cost")
+            totals[key] = round(float(sum(values)), 6) if costs else int(sum(values))
+    return totals
 
 
 def has_special_token(text: str) -> bool:
