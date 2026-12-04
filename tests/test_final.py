@@ -265,16 +265,35 @@ def test_caption_when_every_answer_was_scored(results):
     assert "(27/30)" not in text
 
 
-def _judge(results, **changes):
+def _judge(results, name=final.JUDGE, meta=None, rows=None, **changes):
     table = {
         "yes": {"yes": 5, "no": 1, "maybe": 6, "none": 0},
         "no": {"yes": 0, "no": 4, "maybe": 3, "none": 1},
         "maybe": {"yes": 2, "no": 0, "maybe": 2, "none": 1},
     }
     agreement = {"n": 25, "accuracy": 0.458, "cohen_kappa": 0.25, "confusion": table}
-    agreement |= {"latency_ms": {"p50": 400.4, "p95": 510.6}} | changes
-    meta = {"model": "judge <m>", "backend": "b", "judge_hardware": "a Mac"}
-    _write(results, final.JUDGE, {"meta": meta, "agreement": agreement})
+    agreement |= {"unparsed": 2, "latency_ms": {"p50": 400.4, "p95": 510.6}} | changes
+    meta = meta or {"model": "judge <m>", "backend": "b", "judge_hardware": "a Mac"}
+    _write(results, name, {"meta": meta, "agreement": agreement})
+    if rows is not None:
+        (results / f"{name}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+HOSTED = {
+    "model": "api <m>",
+    "backend": "Some API",
+    "judge_hardware": "hosted API; hardware and precision unknown",
+    "provider": "p",
+    "max_tokens": 100,
+    "usage": {
+        "calls": 25,
+        "input": 1000,
+        "output": 2500,
+        "reasoning": 2000,
+        "allowance": 0.0123,
+        "list_cost": 0.0456,
+    },
+}
 
 
 def test_judge_check_is_reported_with_its_table(results):
@@ -282,12 +301,60 @@ def test_judge_check_is_reported_with_its_table(results):
     _judge(results)
     text = build(results)
     assert "### Checking the LLM judge against the experts" in text
-    assert "Judge: `judge <m>` (b; a Mac). For each of 25 questions" in text
-    assert "| 25 | 0.458 | 0.250 | 11 | 400 / 511 |" in text
+    assert 'Always saying "yes" would agree with the experts on 12 of 25 questions (0.480)' in text
+    assert "| `judge <m>` | b; a Mac | off | 32 | 25 | 0.458 | 0.250 | 11 | 2 | 400 / 511 " in text
+    assert "| none (local) |" in text
     assert "| maybe | 2 | 0 | 2 | 1 |" in text
     assert "| no | 0 | 4 | 3 | 1 |" in text
     assert "says maybe 11 times, and the experts 5 times" in text
     assert "says yes or no (12 times), it agrees with the experts 9 times" in text
+    assert "allowance" not in text and "used the whole limit" not in text
+
+
+def test_a_hosted_judge_is_reported_next_to_the_local_one(results):
+    _judge(results)
+    cut = [{"judge": None, "usage": {"output": 100}}, {"judge": None, "usage": {"output": 40}}]
+    _judge(results, final.JUDGES[1], dict(HOSTED), rows=[*cut, {"judge": "yes"}])
+    text = build(results)
+    local, hosted = text.index("| `judge <m>` |"), text.index("| `api <m>` |")
+    assert local < hosted  # in the order of JUDGES
+    assert "| Some API; hosted API; hardware and precision unknown | on | 100 | 25 |" in text
+    assert "| $0.05 |" in text
+    assert "2 replies had no label, and 1 of them used the whole limit of 100 tokens." in text
+    assert "Its 25 calls used 1,000 input and 2,500 output tokens (2,000 of them reasoning)" in text
+    assert (
+        "$0.05 at the provider's list price, and $0.01 of the plan's allowance (Some API)" in text
+    )
+    assert "Not every run saved its prompt's checksum" in text
+    assert text.count("Always saying") == 1
+
+
+def test_reasoning_cut_offs_and_matching_prompts_are_reported(results):
+    used_up = {"output": 100, "reasoning": 100}
+    rows = [{"judge": None, "usage": used_up}, {"judge": None, "usage": {"output": 3}}]
+    _judge(results, meta=dict(HOSTED, prompt_sha256="a"))
+    _judge(results, final.JUDGES[1], dict(HOSTED, prompt_sha256="a"), rows=rows)
+    text = build(results)
+    assert "1 of them used the whole limit of 100 tokens while still reasoning." in text
+    assert "Every judge got the same prompt, by its saved checksum." in text
+
+
+def test_judges_with_different_prompts_are_refused(results):
+    _judge(results, meta=dict(HOSTED, prompt_sha256="a"))
+    _judge(results, final.JUDGES[1], dict(HOSTED, prompt_sha256="b"))
+    with pytest.raises(ValueError, match="different prompts"):
+        build(results)
+
+
+def test_judges_on_different_questions_get_no_shared_baseline(results):
+    _judge(results)
+    table = {
+        "yes": {"yes": 5, "no": 1, "maybe": 6, "none": 0},
+        "no": {"yes": 0, "no": 4, "maybe": 3, "none": 1},
+        "maybe": {"yes": 2, "no": 0, "maybe": 2, "none": 0},
+    }
+    _judge(results, final.JUDGES[1], dict(HOSTED), n=24, confusion=table)
+    assert "Always saying" not in build(results)
 
 
 def test_judge_table_must_cover_every_question(results):

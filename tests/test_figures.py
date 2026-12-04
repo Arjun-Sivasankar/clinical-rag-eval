@@ -829,6 +829,16 @@ def test_every_saved_judge_number_is_checked(tmp_path, path):
         verify(root / "results")
 
 
+@pytest.mark.parametrize("key", ["calls", "input", "output", "reasoning", "allowance", "list_cost"])
+def test_a_hosted_judge_s_saved_use_is_checked(tmp_path, key):
+    root = _copy(tmp_path)
+    name = final.JUDGES[1]
+    check_judge(root / "results", name)
+    _edit_json(root / "results" / f"{name}.json", _set("meta", "usage", key, value=7))
+    with pytest.raises(ValueError, match="saved usage"):
+        verify(root / "results")
+
+
 def test_the_readme_tables_and_the_summary_are_up_to_date():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     results, answers = report.build(ROOT / "results"), final.build(ROOT / "results")
