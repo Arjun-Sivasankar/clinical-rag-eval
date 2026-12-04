@@ -1,0 +1,60 @@
+{
+  "meta": {
+    "model": "deepseek-v4.1-flash",
+    "model_revision": "",
+    "backend": "OpenCode Go API",
+    "generator_hardware": "hosted API (OpenCode Go); hardware and precision unknown",
+    "system": "hybrid_dbsf+rerank_parent",
+    "top_k": 3,
+    "max_tokens": 2048,
+    "stop": [],
+    "prompt_sha256": "ec6fdc37c2bcde00",
+    "queries_sha256": "9cc1e5374f500ec4",
+    "docs_sha256": "6348f3c18f738177",
+    "retrieval": "saved: m3_retrieval_mac_hybrid_dbsf+rerank_parent.jsonl",
+    "retrieval_sha256": "92f9abdb73d87205",
+    "retrieval_hardware": "Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32",
+    "reranker": "ncbi/MedCPT-Cross-Encoder",
+    "rewrites": null,
+    "dense_model": "BAAI/bge-small-en-v1.5",
+    "bm25_avg_len": 42.41540661838354,
+    "provider": "opencode-go",
+    "base_url": "https://opencode.ai/inference/go/openai/v1",
+    "finished_utc": "2026-12-04T17:34:09+00:00"
+  },
+  "summary": {
+    "n": 1000,
+    "accuracy": 0.623,
+    "macro_f1": 0.5728021643439986,
+    "unparsed": 0,
+    "empty_replies": 0,
+    "special_token_replies": 0,
+    "special_token_rewrites": 0,
+    "pred_counts": {
+      "yes": 400,
+      "no": 250,
+      "maybe": 350
+    },
+    "gold_in_context": 0.969,
+    "cites_gold": 0.951,
+    "recall@1": 0.891,
+    "recall@5": 0.975,
+    "recall@10": 0.979,
+    "mrr@10": 0.9298190476190477,
+    "ndcg@10": 0.9423415616200062,
+    "usage": {
+      "calls": 1000,
+      "input": 1018521,
+      "output": 303694,
+      "reasoning": 230501,
+      "allowance": 0.200997,
+      "list_cost": 0.334995
+    },
+    "latency_ms": {
+      "generate": {
+        "p50": 4631.850625039078,
+        "p95": 8959.322741802314
+      }
+    }
+  }
+}

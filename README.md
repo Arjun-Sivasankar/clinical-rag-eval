@@ -13,7 +13,7 @@ It compares BM25, dense search, Qdrant hybrid search, hybrid search with cross-e
 and query rewriting. It reports retrieval metrics, paired significance tests, the latency of each
 stage and the quality of the answers. The search results come from two machines: a laptop with
 an RTX 5060 and a Mac mini with an M4. Each table covers only one of them. The answers come from
-the Mac mini.
+the Mac mini, and for comparison from a hosted model through an API.
 
 **Results page:** https://arjun-sivasankar.github.io/clinical-rag-eval/ (charts and tables,
 rebuilt from `results/` on every change).
@@ -22,8 +22,9 @@ rebuilt from `results/` on every change).
 answers to all 1,000 questions and the API in Docker are done. So are the RAGAS scores, for 30
 questions per pipeline. The LLM judge has been checked against the experts' labels: the small
 local model isn't good enough to use, and GLM-5.3 through the OpenCode Go API agrees with the
-experts on about four questions in five (see [Answer quality](#answer-quality-m3)). A recorded
-Langfuse trace comes next. The demo
+experts on about four questions in five. DeepSeek V4.1 Flash through the same API answers the
+1,000 questions from the same abstracts far better than the local model (see
+[Answer quality](#answer-quality-m3)). A recorded Langfuse trace comes next. The demo
 (`space/`) works locally, but isn't published. See the
 [milestones](https://github.com/Arjun-Sivasankar/clinical-rag-eval/milestones).
 
@@ -330,6 +331,17 @@ Pipeline: `hybrid_dbsf+rerank_parent` (ncbi/MedCPT-Cross-Encoder), top 3 abstrac
 |---|---|---|---|---|---|---|---|
 | 1,000 | 0.400 | 0.350 | 0.552 / 0.237 | 0.969 | 0.591 | 34 | 6.6 / 9.5 |
 
+### A hosted model on the same abstracts
+
+Both models got the same 1,000 questions, the same top 3 abstracts for each (`hybrid_dbsf+rerank_parent`, from the saved search) and the same prompt.
+
+| Generator | Where it ran | Reasoning | Reply limit | Accuracy | Macro-F1 | Says maybe | Cites the gold abstract | No label found | Generation p50 / p95 (s) |
+|---|---|---|---|---|---|---|---|---|---|
+| `mlx-community/Qwen3-1.7B-bf16` | Mac mini M4 16 GB, MLX bf16 | off | 256 | 0.400 | 0.350 | 470 | 0.591 | 34 | 6.6 / 9.5 |
+| `deepseek-v4.1-flash` | hosted API (OpenCode Go); hardware and precision unknown | on | 2,048 | 0.623 | 0.573 | 350 | 0.951 | 0 | 4.6 / 9.0 |
+
+Going from the local model to `deepseek-v4.1-flash` changes accuracy by +22.3 points (95% interval +18.8 to +25.8) and macro-F1 by +0.223 (+0.190 to +0.256). The hosted model answers 299 questions correctly that the local model gets wrong, and 76 the other way round (exact McNemar p = 2e-32). Its 1,000 calls used 1,018,521 input and 303,694 output tokens (230,501 of them reasoning), as the API reported them: $0.33 at the provider's list price, and $0.20 of the plan's allowance (OpenCode Go API). Its times include the network and an unknown server, so they can't be compared with the Mac's.
+
 ### Final ablation with RAGAS
 
 | Pipeline | Recall@5 | nDCG@10 | Faithfulness | Context recall | Answer correctness | Retrieval p95 (ms) |
@@ -389,6 +401,20 @@ For each question, a judge read the question and the article's own conclusion, a
   out here to tune them on. Why the model says "maybe" so often isn't tested either.
 - Per-question answers and settings are in `results/m3_generate_rerank.*`. Only the generation
   is timed there. The search and reranking times are in `results/m3_retrieval_mac.json`.
+- **A hosted model answers much better from the same abstracts.** DeepSeek V4.1 Flash
+  through the OpenCode Go API (reasoning on, replies of up to 2,048 tokens) gets accuracy 0.623
+  and macro-F1 0.573 on the same 1,000 questions, against 0.400 and 0.350 for Qwen3-1.7B. It also
+  beats always saying "yes" (0.552). The difference is far too large to be chance (exact McNemar
+  p = 2e-32). With the same abstracts, another model scores 22 points higher, so the search isn't
+  what holds Qwen3-1.7B back. DeepSeek still says "maybe" 350 times, and the experts said yes or no for 291
+  of those. It cites the right abstract in 951 answers, against 591 for Qwen3-1.7B.
+- Three things change together, so the run doesn't say which one matters: the model, its
+  reasoning, and the reply limit. No hosted reply was cut off (the longest used 1,769 tokens).
+  PubMedQA has been public since 2019, so a large hosted model may have seen these questions or
+  their abstracts in training; that can't be checked here. It's one run of a hosted model whose
+  hardware and precision aren't known, so its times aren't compared with the Mac's. The prompt
+  wasn't changed. Per-question answers are in `results/m3_generate_rerank_deepseek-v4.1-flash.*`,
+  and the comparison in `results/m3_significance_answers.json`.
 - **The RAGAS scores don't show a clear difference between hybrid + reranking and the other
   pipelines.** The other four were each compared with it on the same 30 questions, with a paired
   percentile bootstrap on each of the three scores. They weren't compared with each other. Of the
@@ -530,9 +556,11 @@ prompt, makes no unsaved warm-up call, and can't rewrite live, so use a saved `@
 `--max-tokens` counts the model's reasoning too, so give a reasoning model more room:
 
 ```bash
-python -m clinical_rag.cli generate --provider opencode-go --model <model> --max-tokens 2048 \
-  --max-allowance 1.00 --retrieval-run m3_retrieval_mac --system hybrid_dbsf+rerank_parent \
-  --name m3_generate_rerank_<model>
+python -m clinical_rag.cli generate --provider opencode-go --model deepseek-v4.1-flash \
+  --max-tokens 2048 --max-allowance 0.40 --retrieval-run m3_retrieval_mac \
+  --system hybrid_dbsf+rerank_parent --name m3_generate_rerank_deepseek-v4.1-flash
+python -m clinical_rag.significance answers results/m3_generate_rerank.jsonl \
+  results/m3_generate_rerank_deepseek-v4.1-flash.jsonl --out results/m3_significance_answers.json
 ```
 
 Then stop the server, start it again with the evaluator, and score the answers. The judge check

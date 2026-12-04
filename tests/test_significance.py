@@ -120,3 +120,54 @@ def test_compare_ragas_refuses_mismatched_runs(tmp_path):
     unscored = _ragas_run(tmp_path, "d", {"1": (0.1, NAN, 0.1)}, ["1", "2"])
     with pytest.raises(ValueError, match="no question has context_recall"):
         compare_ragas(one, unscored)
+
+
+def _answers(path, labels, gold):
+    rows = [
+        {"qid": str(i), "gold_label": g, "label": p}
+        for i, (g, p) in enumerate(zip(gold, labels, strict=True))
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    return path
+
+
+def test_answer_runs_are_compared_on_accuracy_and_macro_f1(tmp_path):
+    from clinical_rag.rag import macro_f1
+    from clinical_rag.significance import compare_answers
+
+    gold = ["yes", "no", "maybe", "yes", "no", "yes"]
+    base_labels = ["yes", "yes", None, "maybe", "no", "no"]
+    new_labels = ["yes", "no", "maybe", "yes", "maybe", "no"]
+    base = _answers(tmp_path / "base.jsonl", base_labels, gold)
+    new = _answers(tmp_path / "new.jsonl", new_labels, gold)
+    out = compare_answers(base, new, n_boot=500)
+    assert out["accuracy"]["base"] == pytest.approx(2 / 6)
+    assert out["accuracy"]["new"] == pytest.approx(4 / 6)
+    assert out["macro_f1"]["base"] == pytest.approx(macro_f1(gold, base_labels))
+    assert out["macro_f1"]["new"] == pytest.approx(macro_f1(gold, new_labels))
+    # right only in the new run: questions 1, 2, 3; only in the base run: question 4
+    assert out["mcnemar_accuracy"]["gained"] == 3 and out["mcnemar_accuracy"]["lost"] == 1
+    lo, hi = out["accuracy"]["ci95"]
+    assert lo <= out["accuracy"]["diff"] <= hi
+    assert out == compare_answers(base, new, n_boot=500)  # the same seed gives the same result
+
+
+def test_answer_runs_must_cover_the_same_questions(tmp_path):
+    from clinical_rag.significance import compare_answers
+
+    base = _answers(tmp_path / "base.jsonl", ["yes", "no"], ["yes", "no"])
+    other = _answers(tmp_path / "other.jsonl", ["yes", "no"], ["yes", "yes"])
+    fewer = _answers(tmp_path / "fewer.jsonl", ["yes"], ["yes"])
+    for new in (other, fewer):
+        with pytest.raises(ValueError, match="same questions"):
+            compare_answers(base, new)
+
+
+def test_an_answer_run_with_a_repeated_question_is_refused(tmp_path):
+    from clinical_rag.significance import compare_answers
+
+    base = _answers(tmp_path / "base.jsonl", ["yes", "no"], ["yes", "no"])
+    twice = tmp_path / "twice.jsonl"
+    twice.write_text(base.read_text() + base.read_text().splitlines()[0] + "\n")
+    with pytest.raises(ValueError, match="more than once"):
+        compare_answers(base, twice)

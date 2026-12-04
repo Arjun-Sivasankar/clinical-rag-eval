@@ -31,6 +31,17 @@ Pipeline: `hybrid_dbsf+rerank_parent` (ncbi/MedCPT-Cross-Encoder), top 3 abstrac
 |---|---|---|---|---|---|---|---|
 | 1,000 | 0.400 | 0.350 | 0.552 / 0.237 | 0.969 | 0.591 | 34 | 6.6 / 9.5 |
 
+### A hosted model on the same abstracts
+
+Both models got the same 1,000 questions, the same top 3 abstracts for each (`hybrid_dbsf+rerank_parent`, from the saved search) and the same prompt.
+
+| Generator | Where it ran | Reasoning | Reply limit | Accuracy | Macro-F1 | Says maybe | Cites the gold abstract | No label found | Generation p50 / p95 (s) |
+|---|---|---|---|---|---|---|---|---|---|
+| `mlx-community/Qwen3-1.7B-bf16` | Mac mini M4 16 GB, MLX bf16 | off | 256 | 0.400 | 0.350 | 470 | 0.591 | 34 | 6.6 / 9.5 |
+| `deepseek-v4.1-flash` | hosted API (OpenCode Go); hardware and precision unknown | on | 2,048 | 0.623 | 0.573 | 350 | 0.951 | 0 | 4.6 / 9.0 |
+
+Going from the local model to `deepseek-v4.1-flash` changes accuracy by +22.3 points (95% interval +18.8 to +25.8) and macro-F1 by +0.223 (+0.190 to +0.256). The hosted model answers 299 questions correctly that the local model gets wrong, and 76 the other way round (exact McNemar p = 2e-32). Its 1,000 calls used 1,018,521 input and 303,694 output tokens (230,501 of them reasoning), as the API reported them: $0.33 at the provider's list price, and $0.20 of the plan's allowance (OpenCode Go API). Its times include the network and an unknown server, so they can't be compared with the Mac's.
+
 ### Final ablation with RAGAS
 
 | Pipeline | Recall@5 | nDCG@10 | Faithfulness | Context recall | Answer correctness | Retrieval p95 (ms) |

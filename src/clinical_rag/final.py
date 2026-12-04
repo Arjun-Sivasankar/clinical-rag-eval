@@ -17,6 +17,18 @@ from .hardware import describe
 
 RETRIEVAL = "m3_retrieval_mac"
 ANSWERS = "m3_generate_rerank"
+# the same questions and abstracts, answered by a hosted model, and the paired comparison
+HOSTED_ANSWERS = "m3_generate_rerank_deepseek-v4.1-flash"
+ANSWER_COMPARISON = "m3_significance_answers"
+# what must match for the two answer runs to be compared
+SAME_INPUT = (
+    "system",
+    "top_k",
+    "retrieval_sha256",
+    "prompt_sha256",
+    "queries_sha256",
+    "docs_sha256",
+)
 JUDGE = "m3_judge_validate_qwen3-4b-4bit"
 # every judge check, in the order the README shows them
 JUDGES = (JUDGE, "m3_judge_validate_glm-5.3")
@@ -230,6 +242,11 @@ def _cut_off(results_dir: Path, name: str, max_tokens: int | None) -> tuple[int,
     return len(cut), sum(u.get("reasoning", 0) >= max_tokens for u in cut)
 
 
+def _reasoning(meta: dict, usage: dict) -> str:
+    """Local runs always send enable_thinking=False; hosted ones keep the API's default."""
+    return "off" if "provider" not in meta else "on" if usage.get("reasoning") else "none"
+
+
 def judge_text(results_dir: Path) -> str:
     """Each judge's agreement with the experts' labels, or "" if no check has run."""
     names = [name for name in JUDGES if (results_dir / f"{name}.json").exists()]
@@ -250,7 +267,7 @@ def judge_text(results_dir: Path) -> str:
         prompts.add(m.get("prompt_sha256"))
         usage = m.get("usage", {})
         # local runs always send enable_thinking=False; hosted ones keep the API's default
-        reasoning = "off" if "provider" not in m else "on" if usage.get("reasoning") else "none"
+        reasoning = _reasoning(m, usage)
         cost = f"${usage['list_cost']:.2f}" if "list_cost" in usage else "none (local)"
         rows.append(
             f"| `{m['model']}` | {m['backend']}; {m['judge_hardware']} | {reasoning} "
@@ -331,12 +348,61 @@ def judge_text(results_dir: Path) -> str:
     )
 
 
+def hosted_text(results_dir: Path) -> str:
+    """The local and the hosted model on the same questions and abstracts, or "" before the
+    hosted run exists."""
+    if not (results_dir / f"{HOSTED_ANSWERS}.json").exists():
+        return ""
+    runs = [_load(results_dir, ANSWERS), _load(results_dir, HOSTED_ANSWERS)]
+    _same(HOSTED_ANSWERS, runs[1]["meta"], ANSWERS, runs[0]["meta"], SAME_INPUT)
+    (cmp,) = _load(results_dir, ANSWER_COMPARISON)
+    if (cmp["base"], cmp["new"]) != (ANSWERS, HOSTED_ANSWERS):
+        raise ValueError(f"{ANSWER_COMPARISON} compares other runs")
+    lines = [
+        "| Generator | Where it ran | Reasoning | Reply limit | Accuracy | Macro-F1 | Says maybe "
+        "| Cites the gold abstract | No label found | Generation p50 / p95 (s) |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for run in runs:
+        s, m = run["summary"], run["meta"]
+        lat = s["latency_ms"]["generate"]
+        reasoning = _reasoning(m, s.get("usage", {}))
+        lines.append(
+            f"| `{m['model']}` | {m['generator_hardware']} | {reasoning} | {m['max_tokens']:,} "
+            f"| {s['accuracy']:.3f} | {s['macro_f1']:.3f} | {s['pred_counts']['maybe']} "
+            f"| {s['cites_gold']:.3f} | {s['unparsed']} "
+            f"| {lat['p50'] / 1000:.1f} / {lat['p95'] / 1000:.1f} |"
+        )
+    hosted, acc, f1 = runs[1], cmp["accuracy"], cmp["macro_f1"]
+    u, mc = hosted["summary"]["usage"], cmp["mcnemar_accuracy"]
+    return (
+        f"Both models got the same {cmp['n_queries']:,} questions, the same top "
+        f"{hosted['meta']['top_k']} abstracts for each (`{hosted['meta']['system']}`, from the "
+        "saved search) and the same prompt.\n\n"
+        + "\n".join(lines)
+        + f"\n\nGoing from the local model to `{hosted['meta']['model']}` changes accuracy by "
+        f"{acc['diff'] * 100:+.1f} points (95% interval {acc['ci95'][0] * 100:+.1f} to "
+        f"{acc['ci95'][1] * 100:+.1f}) and macro-F1 by {f1['diff']:+.3f} ({f1['ci95'][0]:+.3f} "
+        f"to {f1['ci95'][1]:+.3f}). "
+        f"The hosted model answers {mc['gained']} questions correctly that the local model "
+        f"gets wrong, and {mc['lost']} the other way round "
+        f"(exact McNemar p = {mc['p_value']:.0e}). Its "
+        f"{u['calls']:,} calls used {u['input']:,} input and {u['output']:,} output tokens "
+        f"({u['reasoning']:,} of them reasoning), as the API reported them: "
+        f"${u['list_cost']:.2f} at the provider's list price, and ${u['allowance']:.2f} of the "
+        f"plan's allowance ({hosted['meta']['backend']}). Its times include the network and an "
+        "unknown server, so they can't be compared with the Mac's.\n"
+    )
+
+
 def build(results_dir: Path) -> str:
     """Markdown for the README: the answer run, the ablation and the judge check, as far as they
     exist."""
     parts = []
     if run := answers(results_dir):
         parts.append("### Answers to all questions\n\n" + answers_text(run))
+    if hosted := hosted_text(results_dir):
+        parts.append("### A hosted model on the same abstracts\n\n" + hosted)
     if table := ablation(results_dir):
         parts.append("### Final ablation with RAGAS\n\n" + ablation_text(table))
     if judge := judge_text(results_dir):
