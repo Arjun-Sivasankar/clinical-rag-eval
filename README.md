@@ -523,6 +523,18 @@ python -m clinical_rag.cli generate --base-url http://127.0.0.1:8081/v1 \
   --retrieval-run m3_retrieval_mac --system bm25 --limit-queries 30 --name m3_generate_bm25
 ```
 
+The answers can also come from a hosted model through the OpenCode Go API, with no local server.
+It works like the hosted judge check below: the key stays in `CRAG_LLM_API_KEY`, each row saves
+the call's tokens and cost, and `--max-allowance` is required. A hosted run gets the same answer
+prompt, makes no unsaved warm-up call, and can't rewrite live, so use a saved `@rewrite` system.
+`--max-tokens` counts the model's reasoning too, so give a reasoning model more room:
+
+```bash
+python -m clinical_rag.cli generate --provider opencode-go --model <model> --max-tokens 2048 \
+  --max-allowance 1.00 --retrieval-run m3_retrieval_mac --system hybrid_dbsf+rerank_parent \
+  --name m3_generate_rerank_<model>
+```
+
 Then stop the server, start it again with the evaluator, and score the answers. The judge check
 uses the same model. Restart the server before it:
 

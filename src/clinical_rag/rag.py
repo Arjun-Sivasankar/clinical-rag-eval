@@ -25,6 +25,7 @@ from .generate import (
     parse_rewrite,
     rewrite_messages,
     token_usage,
+    usage_totals,
 )
 from .metrics import mrr_at_k, ndcg_at_k, percentiles, recall_at_k
 from .prompts import ANSWER, LOCAL, Prompt
@@ -52,13 +53,17 @@ def answer(
             usage_details=token_usage(c),
             metadata={"label": label, "prompt": prompt.name, "prompt_version": prompt.version},
         )
-    return {
+    out = {
         "raw": c.text,
         "label": label,
         "explanation": parse_explanation(c.text),
         "cited": cited_pmids(c.text),
         "completion_tokens": c.completion_tokens,
-    }, c.latency_ms
+    }
+    # a capped (hosted) call saves its tokens and cost, even when the cost is missing
+    if llm.max_allowance is not None and (usage := c.usage()):
+        out["usage"] = usage
+    return out, c.latency_ms
 
 
 def answer_saved(
@@ -181,6 +186,8 @@ def summarise(rows: list[dict]) -> dict:
         )
     out["mrr@10"] = float(np.mean([mrr_at_k(r["ranked"], [r["gold_pmid"]], 10) for r in rows]))
     out["ndcg@10"] = float(np.mean([ndcg_at_k(r["ranked"], [r["gold_pmid"]], 10) for r in rows]))
+    if any("usage" in r for r in rows):  # a hosted run: what it used
+        out["usage"] = usage_totals(rows)
     stages = sorted({s for r in rows for s in r["timings_ms"]})
     out["latency_ms"] = {
         s: percentiles([r["timings_ms"][s] for r in rows if s in r["timings_ms"]]) for s in stages
