@@ -112,6 +112,7 @@ def _hosted(monkeypatch, allowance=0.001):
 
 
 ARGS = ["judge-validate", "--provider", "opencode-go", "--model", "m", "--max-tokens", "600"]
+ARGS += ["--max-allowance", "100"]  # a later --max-allowance replaces it
 
 
 def test_a_hosted_judge_run_saves_use_and_never_the_key(project, monkeypatch):  # noqa: F811
@@ -119,6 +120,9 @@ def test_a_hosted_judge_run_saves_use_and_never_the_key(project, monkeypatch):  
     seen = _hosted(monkeypatch)
     main([*ARGS, "--name", "api"])
     assert str(seen[0].url).startswith("https://opencode.ai/inference/go/openai/v1/")
+    body = json.loads(seen[0].content)
+    assert "stop" not in body and "chat_template_kwargs" not in body  # no Qwen-specific fields
+    assert body["max_tokens"] == 600
     saved = json.loads((project / "api.json").read_text())
     meta = saved["meta"]
     assert meta["provider"] == "opencode-go" and meta["max_tokens"] == 600
@@ -151,11 +155,54 @@ def test_a_hosted_run_stops_at_its_cap_and_resumes(project, monkeypatch):  # noq
     assert json.loads((project / "api.json").read_text())["agreement"]["n"] == len(QIDS)
 
 
-def test_a_hosted_run_needs_the_key(project, monkeypatch):  # noqa: F811
+def test_a_hosted_run_needs_the_key_and_a_cap(project, monkeypatch):  # noqa: F811
     monkeypatch.delenv("CRAG_LLM_API_KEY", raising=False)
     _hosted(monkeypatch)
     with pytest.raises(SystemExit, match="set CRAG_LLM_API_KEY"):
         main([*ARGS, "--name", "api"])
+    assert not (project / "api.config.json").exists()  # checked before anything is written
+    monkeypatch.setenv("CRAG_LLM_API_KEY", KEY)
+    no_cap = ["judge-validate", "--provider", "opencode-go", "--model", "m", "--name", "api"]
+    with pytest.raises(SystemExit, match="needs a spending cap"):
+        main(no_cap)
+    local = ["judge-validate", "--base-url", "http://test/v1", "--model", "m", "--backend", "b"]
+    with pytest.raises(SystemExit, match="only works with a --provider"):
+        main([*local, "--judge-hardware", "h", "--max-allowance", "1", "--name", "loc"])
+
+
+@pytest.mark.parametrize(
+    "usage",
+    [
+        {"prompt_tokens": 1, "completion_tokens": 1},  # no cost reported
+        {"cost": 0.01, "opencode": {"billing_source": "balance", "allowance": 0}},  # paid
+    ],
+)
+def test_a_capped_client_stops_when_a_cost_isnt_counted(usage):
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": "x"}}], "usage": usage}
+        )
+
+    llm = LLMClient(
+        "http://fake/v1", "m", max_allowance=5.0, transport=httpx.MockTransport(handler)
+    )
+    llm.chat([{"role": "user", "content": "a"}])  # kept, as it was already made
+    with pytest.raises(BudgetExceeded, match="stopped"):
+        llm.chat([{"role": "user", "content": "b"}])
+    assert len(calls) == 1
+
+
+def test_an_error_reply_never_shows_the_key():
+    def handler(request):
+        return httpx.Response(401, text=f"invalid key {KEY}")
+
+    llm = LLMClient("http://fake/v1", "m", api_key=KEY, transport=httpx.MockTransport(handler))
+    with pytest.raises(generate.LLMError) as e:
+        llm.chat([{"role": "user", "content": "a"}])
+    assert KEY not in str(e.value) and "***" in str(e.value)
 
 
 def test_no_key_is_in_the_committed_results_or_docs():

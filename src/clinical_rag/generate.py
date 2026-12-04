@@ -99,6 +99,8 @@ class LLMClient:
     # this; `spent` starts at what a resumed run has already used
     max_allowance: float | None = None
     spent: float = 0.0
+    # why the next call is refused, when a capped call's cost can't be counted
+    _unmetered: str | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self) -> None:
         self._http = httpx.Client(
@@ -133,6 +135,8 @@ class LLMClient:
             "temperature": temperature,
             **self.extra_body,
         }
+        if self.max_allowance is not None and self._unmetered:
+            raise BudgetExceeded(f"stopped: {self._unmetered}")
         if self.max_allowance is not None and self.spent >= self.max_allowance:
             raise BudgetExceeded(
                 f"spending cap reached: {self.spent:.4f} of {self.max_allowance:.4f} USD"
@@ -149,7 +153,8 @@ class LLMClient:
                 if r.status_code < 400:
                     break
                 if r.status_code not in RETRY_STATUS or attempt == self.retries:
-                    raise LLMError(f"LLM server returned {r.status_code}: {r.text[:500]}")
+                    text = r.text[:500].replace(self.api_key, "***") if self.api_key else r.text
+                    raise LLMError(f"LLM server returned {r.status_code}: {text[:500]}")
             time.sleep(self.backoff_s * 2**attempt)
         data = r.json()
         usage = data.get("usage") or {}
@@ -164,6 +169,13 @@ class LLMClient:
             list_cost=billed.get("list_cost"),
         )
         self.spent += c.allowance or 0.0
+        # a cap only works if every call's cost is reported and comes from the plan: otherwise
+        # this call is kept, and the next one is refused
+        paid = billed.get("billing_source", "go") != "go" or (usage.get("cost") or 0) > 0
+        if not isinstance(c.allowance, int | float):
+            self._unmetered = "the API didn't report what the last call cost"
+        elif paid:
+            self._unmetered = "the last call was billed outside the plan's allowance"
         return c
 
 

@@ -524,11 +524,16 @@ python -m clinical_rag.cli judge-validate --base-url http://127.0.0.1:8081/v1 \
 
 The judge check can also use a hosted model through the OpenCode Go API, with no local server.
 The key is read from `CRAG_LLM_API_KEY` and never written to a file. Every row saves the call's
-tokens and the cost the API reports, and `--max-allowance` stops the run before the next call once
-it has used that many US dollars of the plan's allowance. The same command resumes it.
+tokens and the cost the API reports. A hosted run needs `--max-allowance`: the run stops before the
+next call once it has used that many US dollars of the plan's allowance, counting rows saved
+earlier. It also stops if a call's cost isn't reported or was billed outside the plan. One call can
+take the total a little past the cap, and a call that times out isn't counted. To continue a
+stopped run, run the command again with a higher cap. The prompt is the same one the local judge
+gets, including its `/no_think`, so the runs can be compared.
 
 ```bash
-CRAG_LLM_API_KEY=... python -m clinical_rag.cli judge-validate --provider opencode-go \
+read -rs CRAG_LLM_API_KEY && export CRAG_LLM_API_KEY   # paste the key; it isn't shown or saved
+python -m clinical_rag.cli judge-validate --provider opencode-go \
   --model <model> --max-tokens 2048 --max-allowance 1.00 --name m3_judge_validate_<model>
 ```
 

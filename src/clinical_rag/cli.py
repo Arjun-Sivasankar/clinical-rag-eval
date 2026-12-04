@@ -510,20 +510,22 @@ def cmd_judge_validate(args) -> None:
     hardware = args.judge_hardware or (hosted and hosted["hardware"])
     if not (base_url and backend and hardware):
         raise SystemExit("give --base-url, --backend and --judge-hardware, or a --provider")
+    if hosted and args.max_allowance is None:
+        raise SystemExit("a hosted run needs a spending cap: --max-allowance (USD)")
+    if args.max_allowance is not None and not hosted:
+        raise SystemExit("--max-allowance only works with a --provider that reports costs")
+    key = api_key() if hosted else None  # before anything is written
     # a hosted model gets no Qwen-specific request fields: its own defaults apply
     stop = [] if hosted else list(STOP)
-    config = {
-        "model": args.model,
-        "backend": backend,
-        "task": "validate",
-        "stop": stop,
+    checksums = {
         "prompt_sha256": _prompt_sha256(judge_messages("Q", "T")),
         "queries_sha256": _input_hashes(s)["queries_sha256"],
     }
+    config = {"model": args.model, "backend": backend, "task": "validate", "stop": stop}
     if args.model_revision:
         config["model_revision"] = args.model_revision
-    if hosted:
-        config |= {"provider": args.provider, "base_url": base_url}
+    if hosted:  # local runs keep their old settings, so saved local runs can still be resumed
+        config |= {"provider": args.provider, "base_url": base_url, **checksums}
     if args.max_tokens != 32:
         config["max_tokens"] = args.max_tokens
     done = open_run(rows_path, config)
@@ -531,8 +533,10 @@ def cmd_judge_validate(args) -> None:
         llm = LLMClient(
             base_url,
             args.model,
-            api_key=api_key(),
+            api_key=key,
             extra_body={},
+            timeout=300.0,  # reasoning models can take minutes
+            retries=1,  # a timed-out call may still be billed, and isn't counted
             headers={"User-Agent": USER_AGENT},
             session_header=hosted["session_header"],
             max_allowance=args.max_allowance,
@@ -560,7 +564,8 @@ def cmd_judge_validate(args) -> None:
             done[row.qid] = out
     rows = [done[q] for q in queries["qid"] if q in done]
     if stopped:
-        # no summary for part of a run: the rows stay, and the same command resumes it
+        # no summary for part of a run: the rows stay, and the command with a higher cap
+        # continues it (the cap covers the whole run)
         raise SystemExit(f"{args.name}: {stopped}; {len(rows)} of {len(queries)} rows saved")
     result = agreement([r["gold"] for r in rows], [r["judge"] for r in rows])
     result["latency_ms"] = percentiles([r["ms"] for r in rows])
@@ -572,6 +577,7 @@ def cmd_judge_validate(args) -> None:
         "stop": stop,
         "judge_hardware": hardware,
         "max_tokens": args.max_tokens,
+        **checksums,
         **({"provider": args.provider} if hosted else {}),
         **({"usage": usage_totals(rows)} if any("usage" in r for r in rows) else {}),
         "input": "question + PubMedQA long_answer (reference conclusion)",
