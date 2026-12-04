@@ -182,7 +182,8 @@ class LLMClient:
 def usage_totals(rows: Sequence[dict]) -> dict:
     """Calls and summed token use and cost over saved rows that have a `usage` record."""
     used = [r["usage"] for r in rows if r.get("usage")]
-    totals: dict = {"calls": len(used)}
+    # a row is one call, unless it says how many it made (a RAGAS row makes several)
+    totals: dict = {"calls": sum(u.get("calls", 1) for u in used)}
     for key in ("input", "output", "reasoning", "allowance", "list_cost"):
         values = [u[key] for u in used if key in u]
         if values:

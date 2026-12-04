@@ -17,14 +17,16 @@ corpus does not contain).
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import math
 import os
 import time
 from collections.abc import Mapping, Sequence
+from uuid import uuid4
 
 import httpx
 
-from .generate import REQUEST_DEFAULTS, STOP, strip_think
+from .generate import REQUEST_DEFAULTS, STOP, BudgetExceeded, strip_think
 
 # RAGAS sends usage events (model and metric names, counts) to its makers unless this is set. It
 # reads the variable only once, so it's set before RAGAS is imported.
@@ -62,10 +64,75 @@ def samples_from_generations(
     return samples
 
 
-def make_llm(base_url: str, model: str, api_key: str = "EMPTY", max_tokens: int = 1024):
+# the usage of the sample being scored: each sample runs in its own task, so its calls add to
+# its own record even while other samples are scored at the same time
+_SAMPLE_USAGE: contextvars.ContextVar[dict | None] = contextvars.ContextVar(
+    "sample_usage", default=None
+)
+
+
+class Meter:
+    """Counts what a hosted evaluator's calls cost, for each sample and for the whole run, and
+    refuses a call once the run's cap is reached, or after a call whose cost wasn't reported or
+    didn't come from the plan's allowance. `spent` starts at what a resumed run's saved rows
+    used. Each request gets a fresh session id in `session_header`."""
+
+    def __init__(self, max_allowance: float, spent: float = 0.0, session_header: str | None = None):
+        self.max_allowance = max_allowance
+        self.spent = spent
+        self.session_header = session_header
+        self.stopped: str | None = None
+
+    async def on_request(self, request: httpx.Request) -> None:
+        if self.stopped is None and self.spent >= self.max_allowance:
+            self.stopped = f"spending cap reached: {self.spent:.4f} of {self.max_allowance:.4f} USD"
+        if self.stopped:
+            raise BudgetExceeded(self.stopped)
+        if self.session_header:
+            request.headers[self.session_header] = str(uuid4())
+
+    async def on_response(self, response: httpx.Response) -> None:
+        if response.status_code >= 400:
+            return
+        await response.aread()
+        usage = response.json().get("usage") or {}
+        billed = usage.get("opencode") or {}
+        allowance = billed.get("allowance")
+        if not isinstance(allowance, int | float):
+            self.stopped = "the API didn't report what the last call cost"
+            allowance = 0.0
+        elif billed.get("billing_source", "go") != "go" or (usage.get("cost") or 0) > 0:
+            self.stopped = "the last call was billed outside the plan's allowance"
+        self.spent += allowance
+        record = _SAMPLE_USAGE.get()
+        if record is None:
+            return
+        counts = {
+            "input": usage.get("prompt_tokens"),
+            "output": usage.get("completion_tokens"),
+            "reasoning": (usage.get("completion_tokens_details") or {}).get("reasoning_tokens"),
+            "allowance": allowance,
+            "list_cost": billed.get("list_cost"),
+        }
+        record["calls"] = record.get("calls", 0) + 1
+        for key, value in counts.items():
+            if isinstance(value, int | float):
+                record[key] = record.get(key, 0) + value
+
+
+def make_llm(
+    base_url: str,
+    model: str,
+    api_key: str = "EMPTY",
+    max_tokens: int = 1024,
+    meter: Meter | None = None,
+    headers: dict | None = None,
+):
     """Evaluator LLM for RAGAS behind an OpenAI-compatible endpoint. MD_JSON mode asks for JSON
-    in a fenced block, which works without server-side structured-output support. Thinking is
-    turned off (Qwen3), as for the generator: it would use up `max_tokens` before the JSON."""
+    in a fenced block, which works without server-side structured-output support. On a local
+    server, thinking is turned off (Qwen3), as for the generator: it would use up `max_tokens`
+    before the JSON. A hosted model (with a `meter`) gets no Qwen-specific request fields, so
+    its own defaults apply, and every call is counted against the run's cap."""
     import instructor
     from openai import AsyncOpenAI
     from ragas._analytics import do_not_track
@@ -73,7 +140,26 @@ def make_llm(base_url: str, model: str, api_key: str = "EMPTY", max_tokens: int 
 
     if not do_not_track():  # also catches a renamed variable or one that was read too early
         raise RuntimeError("RAGAS usage tracking is on; not sending anything")
-    client = AsyncOpenAI(base_url=base_url, api_key=api_key)
+    if meter is None:
+        client = AsyncOpenAI(base_url=base_url, api_key=api_key)
+        local = {
+            "stop": list(STOP),
+            "extra_body": {"chat_template_kwargs": REQUEST_DEFAULTS["chat_template_kwargs"]},
+        }
+    else:
+        http = httpx.AsyncClient(
+            timeout=300.0,  # reasoning models can take minutes
+            event_hooks={"request": [meter.on_request], "response": [meter.on_response]},
+        )
+        # one retry: a timed-out call may still be billed
+        client = AsyncOpenAI(
+            base_url=base_url,
+            api_key=api_key,
+            http_client=http,
+            default_headers=headers or {},
+            max_retries=1,
+        )
+        local = {}
     return llm_factory(
         model,
         provider="openai",
@@ -81,8 +167,7 @@ def make_llm(base_url: str, model: str, api_key: str = "EMPTY", max_tokens: int 
         mode=instructor.Mode.MD_JSON,
         temperature=0.0,
         max_tokens=max_tokens,
-        stop=list(STOP),
-        extra_body={"chat_template_kwargs": REQUEST_DEFAULTS["chat_template_kwargs"]},
+        **local,
     )
 
 
@@ -102,8 +187,21 @@ def make_metrics(llm, embeddings) -> dict:
     }
 
 
+def _stopped_by_cap(e: BaseException | None) -> bool:
+    """True if the error, or one it was raised from, is the spending cap refusing a call."""
+    seen = set()
+    while e is not None and id(e) not in seen:
+        if isinstance(e, BudgetExceeded):
+            return True
+        seen.add(id(e))
+        e = e.__cause__ or e.__context__
+    return False
+
+
 async def _score_one(sample: dict, metrics: dict) -> dict:
     out = {"qid": sample["qid"]}
+    usage: dict = {}
+    _SAMPLE_USAGE.set(usage)  # this task's own copy of the context
     start = time.perf_counter()
     calls = {
         "faithfulness": lambda m: m.ascore(
@@ -126,9 +224,13 @@ async def _score_one(sample: dict, metrics: dict) -> dict:
         try:
             out[name] = float((await calls[name](metric)).value)
         except Exception as e:  # noqa: BLE001  - a bad evaluator reply must not stop the run
+            if _stopped_by_cap(e):  # not a score: the row isn't saved, and a resumed run redoes it
+                out["stopped"] = True
             out[name] = float("nan")
             out[f"{name}_error"] = f"{type(e).__name__}: {e}"[:300]
     out["seconds"] = round(time.perf_counter() - start, 2)
+    if usage:
+        out["usage"] = {k: round(v, 6) if isinstance(v, float) else v for k, v in usage.items()}
     return out
 
 
@@ -195,9 +297,16 @@ async def score_in_batches(
     """Score in batches inside ONE event loop (the async client is bound to it) and hand each
     batch's rows to `on_batch`. Rows where every metric failed are not handed on, so a resumed
     run retries them; a batch where every row failed means a systematic problem (wrong model,
-    server down) and stops the run with the first error."""
+    server down) and stops the run with the first error. When a hosted run's spending cap
+    refuses a call, the rows it cut short aren't handed on either, and `BudgetExceeded` stops
+    the run after the batch's complete rows are handed on."""
     for i in range(0, len(samples), batch):
         rows = await score_samples(samples[i : i + batch], metrics, workers)
+        cut = [r for r in rows if r.get("stopped")]
+        if cut:
+            on_batch([r for r in rows if not r.get("stopped") and not all_failed(r, list(metrics))])
+            first = next(v for k, v in cut[0].items() if k.endswith("_error"))
+            raise BudgetExceeded(first)
         ok = [r for r in rows if not all_failed(r, list(metrics))]
         if rows and not ok:
             first = next((v for k, v in rows[0].items() if k.endswith("_error")), "unknown")

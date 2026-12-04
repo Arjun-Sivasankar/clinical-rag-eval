@@ -678,10 +678,12 @@ def cmd_ragas(args) -> None:
     from importlib.metadata import version
 
     from .encoders import resolve_device
-    from .generate import STOP
+    from .generate import STOP, BudgetExceeded, usage_totals
     from .metrics import percentiles
+    from .providers import USER_AGENT
     from .rag import open_run
     from .ragas_eval import (
+        Meter,
         check_endpoint,
         check_thinking_off,
         make_embeddings,
@@ -693,6 +695,10 @@ def cmd_ragas(args) -> None:
     )
 
     s = get_settings()
+    setup = _llm_setup(args, args.evaluator_hardware, "--evaluator-hardware")
+    hosted = setup["hosted"]
+    if not hosted and not args.model_revision:
+        raise SystemExit("a local evaluator needs --model-revision (the commit the server loaded)")
     gen_path = s.results_dir / f"{args.generations}.jsonl"
     gen_bytes = gen_path.read_bytes()  # read once, so the checksum covers exactly these rows
     gen_rows = [json.loads(line) for line in gen_bytes.decode("utf-8").splitlines()]
@@ -715,12 +721,13 @@ def cmd_ragas(args) -> None:
         **inputs,
         "evaluator": args.model,
         "evaluator_revision": args.model_revision,
-        "evaluator_thinking": False,
-        "evaluator_stop": list(STOP),
+        # a hosted model gets no Qwen-specific request fields: the API's defaults apply
+        "evaluator_thinking": "API default" if hosted else False,
+        "evaluator_stop": [] if hosted else list(STOP),
         "evaluator_max_tokens": args.max_tokens,
         "concurrency": args.workers,
-        "evaluator_backend": args.backend,
-        "evaluator_hardware": args.evaluator_hardware,
+        "evaluator_backend": setup["backend"],
+        "evaluator_hardware": setup["hardware"],
         "embeddings": args.embeddings,
         "embeddings_device": device,
         "ragas": version("ragas"),
@@ -728,10 +735,16 @@ def cmd_ragas(args) -> None:
             x: version(x) for x in ("instructor", "openai", "sentence-transformers", "torch")
         },
     }
+    if hosted:  # local runs keep their old settings, so saved local runs can still be resumed
+        config |= {"provider": args.provider, "base_url": setup["base_url"]}
     done = open_run(rows_path, config)
     todo = [x for x in samples if x["qid"] not in done]
-    check_endpoint(args.base_url)  # fail fast on a wrong URL or a server that is down
-    check_thinking_off(args.base_url, args.model)
+    meter = None
+    if hosted:
+        meter = Meter(args.max_allowance, _spent(done), hosted["session_header"])
+    else:
+        check_endpoint(setup["base_url"])  # fail fast on a wrong URL or a server that is down
+        check_thinking_off(setup["base_url"], args.model)
 
     with open(rows_path, "a", encoding="utf-8", newline="\n") as f:
 
@@ -743,13 +756,25 @@ def cmd_ragas(args) -> None:
             log.info("ragas: %d/%d scored", len(done), len(samples))
 
         async def run():  # one event loop for the whole run; the async client is bound to it
-            metrics = make_metrics(
-                make_llm(args.base_url, args.model, max_tokens=args.max_tokens),
-                make_embeddings(args.embeddings, device),
+            llm = make_llm(
+                setup["base_url"],
+                args.model,
+                **({"api_key": setup["key"]} if hosted else {}),
+                max_tokens=args.max_tokens,
+                meter=meter,
+                headers={"User-Agent": USER_AGENT} if hosted else None,
             )
+            metrics = make_metrics(llm, make_embeddings(args.embeddings, device))
             await score_in_batches(todo, metrics, args.batch, args.workers, save)
 
-        asyncio.run(run())
+        try:
+            asyncio.run(run())
+        except BudgetExceeded as e:
+            # no summary for part of a run: the rows stay, and the command with a higher cap
+            # continues it (the cap covers the whole run)
+            raise SystemExit(
+                f"{args.name}: {e}; {len(done)} of {len(samples)} samples scored"
+            ) from None
     scores = [done[x["qid"]] for x in samples if x["qid"] in done]
     meta = {
         **config,
@@ -759,6 +784,8 @@ def cmd_ragas(args) -> None:
     summary = summarise_scores(scores, planned=len(planned))
     # With several workers, samples wait for each other, so this is not evaluator compute time.
     summary["seconds_per_sample"] = percentiles([x["seconds"] for x in scores])
+    if any(x.get("usage") for x in scores):
+        summary["usage"] = usage_totals(scores)
     (s.results_dir / f"{args.name}.json").write_text(
         json.dumps({"meta": meta, "summary": summary}, indent=2) + "\n",
         encoding="utf-8",
@@ -933,11 +960,17 @@ def main(argv: list[str] | None = None) -> None:
 
     pr = sub.add_parser("ragas", help="RAGAS scores for a generate run (needs the eval extra)")
     pr.add_argument("--generations", required=True, help="name of a `generate` run in results/")
-    pr.add_argument("--base-url", required=True, help="evaluator LLM, OpenAI-compatible")
+    pr.add_argument("--base-url", help="evaluator LLM, OpenAI-compatible (local server)")
     pr.add_argument("--model", required=True)
-    pr.add_argument("--model-revision", required=True, help="model commit the server loaded")
-    pr.add_argument("--backend", required=True)
-    pr.add_argument("--evaluator-hardware", required=True)
+    pr.add_argument(
+        "--model-revision", default="", help="model commit the server loaded (local server)"
+    )
+    pr.add_argument("--backend")
+    pr.add_argument("--evaluator-hardware")
+    pr.add_argument("--provider", choices=sorted(PROVIDERS), help="a hosted API instead")
+    pr.add_argument(
+        "--max-allowance", type=float, help="stop before going over this many USD (hosted)"
+    )
     pr.add_argument("--embeddings", default="BAAI/bge-small-en-v1.5")
     pr.add_argument("--max-tokens", type=int, default=1024, help="per evaluator reply")
     pr.add_argument("--workers", type=int, default=2, help="concurrent samples")

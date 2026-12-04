@@ -112,6 +112,26 @@ def test_ragas_command_refuses_answers_made_from_other_data(tmp_path, monkeypatc
     assert not (tmp_path / "scores.config.json").exists()
 
 
+def test_ragas_command_checks_where_the_evaluator_runs_before_writing(tmp_path, monkeypatch):
+    from clinical_rag.cli import main
+
+    monkeypatch.setenv("CRAG_RESULTS_DIR", str(tmp_path))
+    monkeypatch.setenv("CRAG_LLM_API_KEY", "oc_test_key_0123456789abcdefghijklmnopqrstuvwxyz")
+    base = ["ragas", "--generations", "gen", "--model", "m", "--name", "scores"]
+    hosted = [*base, "--provider", "opencode-go"]
+    local = [*base, "--base-url", "http://127.0.0.1:9/v1", "--backend", "b"]
+    local += ["--evaluator-hardware", "h"]
+    for argv, error in [
+        (hosted, "needs a spending cap"),
+        ([*hosted, "--max-allowance", "1", "--backend", "b"], "sets --base-url"),
+        ([*local, "--max-allowance", "1"], "only works with a --provider"),
+        (local, "needs --model-revision"),
+    ]:
+        with pytest.raises(SystemExit, match=error):
+            main(argv)
+    assert not list(tmp_path.iterdir())  # nothing written
+
+
 ragas = pytest.importorskip("ragas")
 
 
@@ -286,3 +306,132 @@ def test_evaluator_requests_turn_thinking_off_and_stop_on_endoftext():
     assert seen[0]["chat_template_kwargs"] == {"enable_thinking": False}
     assert seen[0]["stop"] == ["<|endoftext|>"]
     assert seen[0]["max_tokens"] == 77 and seen[0]["temperature"] == 0.0
+
+
+class FakeAPI:
+    """A hosted API that answers every call with the context-recall reply and the given usage
+    (one per call, the last one repeated), and keeps each request's headers and body."""
+
+    def __init__(self, *usages):
+        self.usages, self.seen = list(usages), []
+        api = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                api.seen.append(({k.lower(): v for k, v in self.headers.items()}, body))
+                usage = api.usages[min(len(api.seen), len(api.usages)) - 1]
+                reply = json.dumps(REPLIES["ContextRecallOutput"])
+                message = {"role": "assistant", "content": f"```json\n{reply}\n```"}
+                choice = {"index": 0, "finish_reason": "stop", "message": message}
+                data = json.dumps(
+                    {
+                        "id": "x",
+                        "object": "chat.completion",
+                        "created": 0,
+                        "model": "m",
+                        "choices": [choice],
+                        "usage": usage,
+                    }
+                ).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = HTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_port}/v1"
+
+    def __enter__(self):
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        return self
+
+    def __exit__(self, *exc):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def _billed(allowance, **extra):
+    opencode = {"allowance": allowance, "list_cost": 2 * allowance, "billing_source": "go"}
+    return {
+        "prompt_tokens": 10,
+        "completion_tokens": 5,
+        "completion_tokens_details": {"reasoning_tokens": 3},
+        "opencode": opencode | extra,
+    }
+
+
+def _hosted_recall(api, meter, n_samples, workers=1, batch=1):
+    from ragas.metrics.collections import ContextRecall
+
+    from clinical_rag.ragas_eval import make_llm, score_in_batches
+
+    samples = samples_from_generations(ROWS, QUESTIONS, REFERENCES, PARENTS)
+    samples = [dict(samples[0], qid=str(i)) for i in range(n_samples)]
+    saved = []
+
+    async def run():
+        llm = make_llm(api.url, "m", api_key="sk-test", meter=meter, headers={"User-Agent": "t"})
+        metrics = {"context_recall": ContextRecall(llm=llm)}
+        await score_in_batches(samples, metrics, batch, workers, saved.extend)
+
+    return saved, run
+
+
+def test_a_hosted_evaluator_counts_each_sample_s_calls_and_sends_no_qwen_fields():
+    from clinical_rag.ragas_eval import Meter
+
+    meter = Meter(max_allowance=1.0, session_header="x-opencode-session")
+    with FakeAPI(_billed(0.01)) as api:
+        saved, run = _hosted_recall(api, meter, 3, workers=2, batch=3)
+        asyncio.run(run())
+    assert [r["context_recall"] for r in saved] == pytest.approx([2 / 3] * 3)
+    for r in saved:  # each sample made one call, and only its own is in its row
+        assert r["usage"] == {
+            "calls": 1,
+            "input": 10,
+            "output": 5,
+            "reasoning": 3,
+            "allowance": 0.01,
+            "list_cost": 0.02,
+        }
+    assert meter.spent == pytest.approx(0.03)
+    sessions = {h["x-opencode-session"] for h, _ in api.seen}
+    assert len(sessions) == 3  # a fresh session id for every call
+    headers, body = api.seen[0]
+    assert headers["user-agent"] == "t" and headers["authorization"] == "Bearer sk-test"
+    assert "stop" not in body and "chat_template_kwargs" not in body
+
+
+def test_a_hosted_evaluator_stops_at_its_cap_and_keeps_the_finished_samples():
+    from clinical_rag.generate import BudgetExceeded
+    from clinical_rag.ragas_eval import Meter
+
+    meter = Meter(max_allowance=0.05, spent=0.01)  # 0.01 already used by saved rows
+    with FakeAPI(_billed(0.02)) as api:
+        saved, run = _hosted_recall(api, meter, 5)
+        with pytest.raises(BudgetExceeded, match="spending cap reached"):
+            asyncio.run(run())
+    # 0.01 + 2 x 0.02 = 0.05 reaches the cap, so the third call is refused before it is sent
+    assert [r["qid"] for r in saved] == ["0", "1"] and len(api.seen) == 2
+
+
+@pytest.mark.parametrize(
+    "usage",
+    [{"prompt_tokens": 1}, _billed(0.01, billing_source="balance")],
+    ids=["no cost", "not from the allowance"],
+)
+def test_a_hosted_evaluator_stops_when_a_cost_isnt_counted(usage):
+    from clinical_rag.generate import BudgetExceeded
+    from clinical_rag.ragas_eval import Meter
+
+    meter = Meter(max_allowance=5.0)
+    with FakeAPI(usage) as api:
+        saved, run = _hosted_recall(api, meter, 3)
+        with pytest.raises(BudgetExceeded):
+            asyncio.run(run())
+    assert len(saved) == 1 and len(api.seen) == 1  # that call is kept, the next one refused
