@@ -171,3 +171,24 @@ def test_an_answer_run_with_a_repeated_question_is_refused(tmp_path):
     twice.write_text(base.read_text() + base.read_text().splitlines()[0] + "\n")
     with pytest.raises(ValueError, match="more than once"):
         compare_answers(base, twice)
+
+
+def test_several_answer_runs_are_holm_adjusted_together(tmp_path):
+    from clinical_rag.significance import compare_answer_runs, compare_answers
+
+    gold = ["yes"] * 8
+    base = _answers(tmp_path / "base.jsonl", ["no"] * 8, gold)
+    # each run is right on k questions the base gets wrong, and on nothing else: p = 2 * 0.5**k
+    news = [
+        _answers(tmp_path / f"{k}.jsonl", ["yes"] * k + ["no"] * (8 - k), gold) for k in (6, 8, 5)
+    ]
+    out = compare_answer_runs(base, news)
+    alone = [compare_answers(base, new) for new in news]
+    assert [r["mcnemar_accuracy"]["p_value"] for r in alone] == pytest.approx(
+        [1 / 32, 1 / 128, 1 / 16]
+    )
+    # Holm: 3 * 1/128, then max(that, 2 * 1/32), then max(that, 1/16); Bonferroni would differ
+    assert [r["mcnemar_accuracy"].pop("p_holm") for r in out] == pytest.approx(
+        [1 / 16, 3 / 128, 1 / 16]
+    )
+    assert out == alone  # apart from the adjusted p, each comparison is the same as alone

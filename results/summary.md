@@ -42,6 +42,20 @@ Both models got the same 1,000 questions, the same top 3 abstracts for each (`hy
 
 Going from the local model to `deepseek-v4.1-flash` changes accuracy by +22.3 points (95% interval +18.8 to +25.8) and macro-F1 by +0.223 (+0.190 to +0.256). The hosted model answers 299 questions correctly that the local model gets wrong, and 76 the other way round (exact McNemar p = 2e-32). Its 1,000 calls used 1,018,521 input and 303,694 output tokens (230,501 of them reasoning), as the API reported them: $0.33 at the provider's list price, and $0.20 of the plan's allowance (OpenCode Go API). Its times include the network and an unknown server, so they can't be compared with the Mac's.
 
+### Every pipeline with the hosted model
+
+`deepseek-v4.1-flash` (hosted API (OpenCode Go); hardware and precision unknown) answered all 1,000 questions for each pipeline, from the top 3 abstracts its search saved, with the same prompt. Recall@1 is the search's own score (Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32). Each pipeline is compared with hybrid + reranking on the same questions: the difference in accuracy with a paired bootstrap 95% interval, and an exact McNemar test, Holm-adjusted across the 4 comparisons (the intervals aren't adjusted).
+
+| Pipeline | Recall@1 (search) | Gold abstract in the context | Accuracy | Macro-F1 | Cites the gold abstract | No label found | Accuracy vs hybrid + reranking, points (95% interval) | McNemar p (Holm) |
+|---|---|---|---|---|---|---|---|---|
+| BM25 | 0.793 | 0.882 | 0.583 | 0.541 | 0.876 | 0 | -4.0 (-6.5 to -1.5) | 0.010 |
+| Dense | 0.823 | 0.928 | 0.623 | 0.573 | 0.920 | 0 | +0.0 (-2.2 to +2.2) | 1.000 |
+| Hybrid DBSF | 0.842 | 0.935 | 0.615 | 0.565 | 0.929 | 0 | -0.8 (-2.9 to +1.2) | 1.000 |
+| Hybrid + MedCPT reranking | 0.891 | 0.969 | 0.623 | 0.573 | 0.951 | 0 | (baseline) | - |
+| Hybrid + reranking + query rewriting | 0.866 | 0.949 | 0.634 | 0.573 | 0.940 | 0 | +1.1 (-1.0 to +3.2) | 1.000 |
+
+The rewriting row searched with the queries of `m3_rewrites_qwen3-1.7b-bf16`. The 5 runs used $1.67 at the provider's list price, and $1.00 of the plan's allowance. Their times aren't shown.
+
 ### Final ablation with RAGAS
 
 | Pipeline | Recall@5 | nDCG@10 | Faithfulness | Context recall | Answer correctness | Retrieval p95 (ms) |

@@ -1,0 +1,118 @@
+[
+  {
+    "base": "m3_generate_rerank_deepseek-v4.1-flash",
+    "new": "m3_generate_bm25_deepseek-v4.1-flash",
+    "n_queries": 1000,
+    "accuracy": {
+      "base": 0.623,
+      "new": 0.583,
+      "diff": -0.040000000000000036,
+      "ci95": [
+        -0.065,
+        -0.015
+      ]
+    },
+    "macro_f1": {
+      "base": 0.5728021643439986,
+      "new": 0.5407290121102983,
+      "diff": -0.03207315223370022,
+      "ci95": [
+        -0.054706917870702226,
+        -0.009763465768126383
+      ]
+    },
+    "mcnemar_accuracy": {
+      "gained": 64,
+      "lost": 104,
+      "p_value": 0.0025179898516854418,
+      "p_holm": 0.010071959406741767
+    }
+  },
+  {
+    "base": "m3_generate_rerank_deepseek-v4.1-flash",
+    "new": "m3_generate_dense_deepseek-v4.1-flash",
+    "n_queries": 1000,
+    "accuracy": {
+      "base": 0.623,
+      "new": 0.623,
+      "diff": 0.0,
+      "ci95": [
+        -0.022,
+        0.022
+      ]
+    },
+    "macro_f1": {
+      "base": 0.5728021643439986,
+      "new": 0.5726002130909323,
+      "diff": -0.00020195125306621264,
+      "ci95": [
+        -0.02051439986724735,
+        0.020394296409558386
+      ]
+    },
+    "mcnemar_accuracy": {
+      "gained": 65,
+      "lost": 65,
+      "p_value": 1.0,
+      "p_holm": 1.0
+    }
+  },
+  {
+    "base": "m3_generate_rerank_deepseek-v4.1-flash",
+    "new": "m3_generate_hybrid_deepseek-v4.1-flash",
+    "n_queries": 1000,
+    "accuracy": {
+      "base": 0.623,
+      "new": 0.615,
+      "diff": -0.008000000000000007,
+      "ci95": [
+        -0.029,
+        0.012
+      ]
+    },
+    "macro_f1": {
+      "base": 0.5728021643439986,
+      "new": 0.5647193233411254,
+      "diff": -0.008082841002873153,
+      "ci95": [
+        -0.026960506737370413,
+        0.010476785489885553
+      ]
+    },
+    "mcnemar_accuracy": {
+      "gained": 51,
+      "lost": 59,
+      "p_value": 0.5046848075879912,
+      "p_holm": 1.0
+    }
+  },
+  {
+    "base": "m3_generate_rerank_deepseek-v4.1-flash",
+    "new": "m3_generate_rewrite_deepseek-v4.1-flash",
+    "n_queries": 1000,
+    "accuracy": {
+      "base": 0.623,
+      "new": 0.634,
+      "diff": 0.01100000000000001,
+      "ci95": [
+        -0.01,
+        0.032
+      ]
+    },
+    "macro_f1": {
+      "base": 0.5728021643439986,
+      "new": 0.5725465560812814,
+      "diff": -0.0002556082627171996,
+      "ci95": [
+        -0.02037742096315461,
+        0.01924475103300748
+      ]
+    },
+    "mcnemar_accuracy": {
+      "gained": 65,
+      "lost": 54,
+      "p_value": 0.35935826390511105,
+      "p_holm": 1.0
+    }
+  }
+]

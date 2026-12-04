@@ -897,3 +897,52 @@ def test_a_comparison_without_its_hosted_run_is_refused(tmp_path):
     (root / "results" / f"{final.HOSTED_ANSWERS}.json").unlink()
     with pytest.raises(ValueError, match="has no"):
         check_hosted_answers(root / "results")
+
+
+def test_every_hosted_pipeline_and_its_comparison_are_checked(tmp_path):
+    from clinical_rag.verify import check_hosted_pipelines
+
+    root = _copy(tmp_path)
+    check_hosted_pipelines(root / "results")
+    assert "McNemar p (Holm)" in final.hosted_pipelines_text(root / "results")
+    path = root / "results" / f"{final.HOSTED_PIPELINES}.json"
+    _edit_json(path, lambda data: data[0]["mcnemar_accuracy"].update(p_holm=0.5))
+    with pytest.raises(ValueError, match="doesn't match its answer runs"):
+        check_hosted_pipelines(root / "results")
+    _edit_json(path, lambda data: data.reverse())
+    with pytest.raises(ValueError, match="compares other runs"):
+        final.hosted_pipelines_text(root / "results")
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "error"),
+    [
+        ("system", "dense", "answered for dense"),
+        ("retrieval_sha256", "0" * 64, "didn't use the bm25 rows"),
+        ("top_k", 5, "differ in top_k"),
+        ("provider", "elsewhere", "differ in provider"),
+        ("queries_sha256", "0", f"and {final.RETRIEVAL} differ in queries_sha256"),
+        ("docs_sha256", "0", f"and {final.RETRIEVAL} differ in docs_sha256"),
+        ("rewrites", None, "doesn't name the rewrites"),
+    ],
+)
+def test_each_hosted_pipeline_run_needs_its_own_search_and_the_same_settings(
+    tmp_path, key, value, error
+):
+    root = _copy(tmp_path)
+    name = final.HOSTED_ROWS[-1 if key == "rewrites" else 0][2]
+    _edit_json(root / "results" / f"{name}.json", _set("meta", key, value=value))
+    with pytest.raises(ValueError, match=error):
+        final.hosted_pipelines_text(root / "results")
+
+
+def test_the_hosted_pipelines_wait_for_every_run(tmp_path):
+    from clinical_rag.verify import check_hosted_pipelines
+
+    root = _copy(tmp_path)
+    (root / "results" / f"{final.HOSTED_ROWS[0][2]}.json").unlink()
+    assert final.hosted_pipelines_text(root / "results") == ""
+    with pytest.raises(ValueError, match="missing some of its answer runs"):
+        check_hosted_pipelines(root / "results")
+    (root / "results" / f"{final.HOSTED_PIPELINES}.json").unlink()
+    check_hosted_pipelines(root / "results")  # nothing to check yet

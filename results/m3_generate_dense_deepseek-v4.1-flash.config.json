@@ -1,0 +1,22 @@
+{
+  "model": "deepseek-v4.1-flash",
+  "model_revision": "",
+  "backend": "OpenCode Go API",
+  "generator_hardware": "hosted API (OpenCode Go); hardware and precision unknown",
+  "system": "dense",
+  "top_k": 3,
+  "max_tokens": 2048,
+  "stop": [],
+  "prompt_sha256": "ec6fdc37c2bcde00",
+  "queries_sha256": "9cc1e5374f500ec4",
+  "docs_sha256": "6348f3c18f738177",
+  "retrieval": "saved: m3_retrieval_mac_dense.jsonl",
+  "retrieval_sha256": "52b49ed0d79bafb0",
+  "retrieval_hardware": "Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32",
+  "reranker": null,
+  "rewrites": null,
+  "dense_model": "BAAI/bge-small-en-v1.5",
+  "bm25_avg_len": 42.41540661838354,
+  "provider": "opencode-go",
+  "base_url": "https://opencode.ai/inference/go/openai/v1"
+}
