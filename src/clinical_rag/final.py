@@ -18,6 +18,8 @@ from .hardware import describe
 RETRIEVAL = "m3_retrieval_mac"
 ANSWERS = "m3_generate_rerank"
 JUDGE = "m3_judge_validate_qwen3-4b-4bit"
+# every judge check, in the order the README shows them
+JUDGES = (JUDGE, "m3_judge_validate_glm-5.3")
 LABELS = ("yes", "no", "maybe")
 # (label, system in the retrieval run, name of its `crag ragas` run)
 ROWS = [
@@ -212,40 +214,120 @@ def ablation_text(table: dict) -> str:
     )
 
 
-def judge_text(results_dir: Path) -> str:
-    """The judge's agreement with the experts' labels, or "" if the check hasn't run."""
-    if not (results_dir / f"{JUDGE}.json").exists():
-        return ""
-    data = _load(results_dir, JUDGE)
-    a, m, table = data["agreement"], data["meta"], data["agreement"]["confusion"]
-    if sum(sum(row.values()) for row in table.values()) != a["n"]:
-        raise ValueError(f"{JUDGE}'s table and its number of questions differ")
-    said = {label: sum(table[gold][label] for gold in LABELS) for label in LABELS}
-    committed = said["yes"] + said["no"]
-    agreed = table["yes"]["yes"] + table["no"]["no"]
-    experts = sum(table["maybe"].values())
-    lines = [
-        "| Experts' label | Judge: yes | Judge: no | Judge: maybe | No label found |",
-        "|---|---|---|---|---|",
-        *(
-            f"| {gold} | {table[gold]['yes']} | {table[gold]['no']} | {table[gold]['maybe']} "
-            f"| {table[gold]['none']} |"
-            for gold in LABELS
-        ),
+def _cut_off(results_dir: Path, name: str, max_tokens: int | None) -> tuple[int, int] | None:
+    """(replies with no label that used the whole reply limit, those of them that spent it
+    all on reasoning), or None without the rows."""
+    path = results_dir / f"{name}.jsonl"
+    if max_tokens is None or not path.exists():
+        return None
+    with open(path, encoding="utf-8") as f:
+        rows = [json.loads(line) for line in f if line.strip()]
+    cut = [
+        r.get("usage", {})
+        for r in rows
+        if r["judge"] is None and r.get("usage", {}).get("output", 0) >= max_tokens
     ]
+    return len(cut), sum(u.get("reasoning", 0) >= max_tokens for u in cut)
+
+
+def judge_text(results_dir: Path) -> str:
+    """Each judge's agreement with the experts' labels, or "" if no check has run."""
+    names = [name for name in JUDGES if (results_dir / f"{name}.json").exists()]
+    if not names:
+        return ""
+    rows, tables, notes, baselines, prompts = [], [], [], set(), set()
+    for name in names:
+        data = _load(results_dir, name)
+        a, m, table = data["agreement"], data["meta"], data["agreement"]["confusion"]
+        if sum(sum(row.values()) for row in table.values()) != a["n"]:
+            raise ValueError(f"{name}'s table and its number of questions differ")
+        said = {label: sum(table[gold][label] for gold in LABELS) for label in LABELS}
+        committed = said["yes"] + said["no"]
+        agreed = table["yes"]["yes"] + table["no"]["no"]
+        experts = {gold: sum(table[gold].values()) for gold in LABELS}
+        baselines.add((a["n"], experts["yes"]))
+        # runs before PR #52 didn't save the prompt's checksum
+        prompts.add(m.get("prompt_sha256"))
+        usage = m.get("usage", {})
+        # local runs always send enable_thinking=False; hosted ones keep the API's default
+        reasoning = "off" if "provider" not in m else "on" if usage.get("reasoning") else "none"
+        cost = f"${usage['list_cost']:.2f}" if "list_cost" in usage else "none (local)"
+        rows.append(
+            f"| `{m['model']}` | {m['backend']}; {m['judge_hardware']} | {reasoning} "
+            f"| {m.get('max_tokens', 32):,} | {a['n']:,} "  # runs before PR #52: fixed 32
+            f"| {a['accuracy']:.3f} | {a['cohen_kappa']:.3f} | {said['maybe']} "
+            f"| {a.get('unparsed', 0)} "
+            f"| {a['latency_ms']['p50']:.0f} / {a['latency_ms']['p95']:.0f} | {cost} |"
+        )
+        tables.append(
+            "\n".join(
+                [
+                    f"`{m['model']}`:\n",
+                    "| Experts' label | Judge: yes | Judge: no | Judge: maybe | No label found |",
+                    "|---|---|---|---|---|",
+                    *(
+                        f"| {gold} | {table[gold]['yes']} | {table[gold]['no']} "
+                        f"| {table[gold]['maybe']} | {table[gold]['none']} |"
+                        for gold in LABELS
+                    ),
+                ]
+            )
+        )
+        note = (
+            f"`{m['model']}` says maybe {said['maybe']} times, and the experts "
+            f"{experts['maybe']} times. When it says yes or no ({committed} times), it agrees "
+            f"with the experts {agreed} times."
+        )
+        cut = _cut_off(results_dir, name, m.get("max_tokens"))
+        if a.get("unparsed") and cut is not None:
+            whole, reasoning_only = cut
+            note += (
+                f" {a['unparsed']} replies had no label, and {whole} of them used the whole "
+                f"limit of {m['max_tokens']:,} tokens"
+                + (" while still reasoning." if whole and reasoning_only == whole else ".")
+            )
+        if {"calls", "input", "output", "list_cost", "allowance"} <= usage.keys():
+            note += (
+                f" Its {usage['calls']:,} calls used {usage['input']:,} input and "
+                f"{usage['output']:,} output tokens ({usage.get('reasoning', 0):,} of them "
+                f"reasoning), as the API reported them: ${usage['list_cost']:.2f} at the "
+                f"provider's list price, and ${usage['allowance']:.2f} of the plan's allowance "
+                f"({m['backend']})."
+            )
+        notes.append(note)
+    if len(prompts - {None}) > 1:
+        raise ValueError("the judges got different prompts: the table would need to say so")
+    if None in prompts and len(names) > 1:
+        same_prompt = (
+            " Not every run saved its prompt's checksum, so these results alone don't show that"
+            " the judges got the same prompt."
+        )
+    elif len(names) > 1:
+        same_prompt = " Every judge got the same prompt, by its saved checksum."
+    else:
+        same_prompt = ""
+    if len(baselines) == 1:
+        ((n, yes),) = baselines
+        baseline = (
+            f' Always saying "yes" would agree with the experts on {yes:,} of {n:,} questions '
+            f"({yes / n:.3f}), with a kappa of 0."
+        )
+    else:
+        baseline = ""
     return (
-        f"Judge: `{m['model']}` ({m['backend']}; {m['judge_hardware']}). For each of "
-        f"{a['n']:,} questions, it read the question and the article's own conclusion, and said "
-        "whether that conclusion answers yes, no or maybe. This checks the judge, not the "
-        "pipeline's answers.\n\n"
-        "| Questions | Agrees with the experts | Cohen's kappa | Says maybe | p50 / p95 (ms) |\n"
-        "|---|---|---|---|---|\n"
-        f"| {a['n']:,} | {a['accuracy']:.3f} | {a['cohen_kappa']:.3f} | {said['maybe']} "
-        f"| {a['latency_ms']['p50']:.0f} / {a['latency_ms']['p95']:.0f} |\n\n"
-        + "\n".join(lines)
-        + f"\n\nThe judge says maybe {said['maybe']} times, and the experts {experts} times. When "
-        f"it says yes or no ({committed} times), it agrees with the experts {agreed} times. "
-        "Cohen's kappa is agreement beyond chance: 0 is chance, and 1 is full agreement.\n"
+        "For each question, a judge read the question and the article's own conclusion, and "
+        "said whether that conclusion answers yes, no or maybe. This checks the judges, not the "
+        "pipeline's answers." + same_prompt + baseline + "\n\n"
+        "| Judge | Where it ran | Reasoning | Reply limit (tokens) | Questions "
+        "| Agrees with the experts | Cohen's kappa | Says maybe | No label found "
+        "| p50 / p95 (ms) | API cost (list price) |\n"
+        "|---|---|---|---|---|---|---|---|---|---|---|\n"
+        + "\n".join(rows)
+        + "\n\n"
+        + "\n\n".join(tables)
+        + "\n\n"
+        + " ".join(notes)
+        + " Cohen's kappa is agreement beyond chance: 0 is chance, and 1 is full agreement.\n"
     )
 
 

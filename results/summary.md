@@ -47,11 +47,14 @@ The RAGAS scores cover the first 30 questions in dataset order, the same ones in
 
 ### Checking the LLM judge against the experts
 
-Judge: `mlx-community/Qwen3-4B-4bit` (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX 4-bit). For each of 1,000 questions, it read the question and the article's own conclusion, and said whether that conclusion answers yes, no or maybe. This checks the judge, not the pipeline's answers.
+For each question, a judge read the question and the article's own conclusion, and said whether that conclusion answers yes, no or maybe. This checks the judges, not the pipeline's answers. Not every run saved its prompt's checksum, so these results alone don't show that the judges got the same prompt. Always saying "yes" would agree with the experts on 552 of 1,000 questions (0.552), with a kappa of 0.
 
-| Questions | Agrees with the experts | Cohen's kappa | Says maybe | p50 / p95 (ms) |
-|---|---|---|---|---|
-| 1,000 | 0.323 | 0.162 | 760 | 404 / 496 |
+| Judge | Where it ran | Reasoning | Reply limit (tokens) | Questions | Agrees with the experts | Cohen's kappa | Says maybe | No label found | p50 / p95 (ms) | API cost (list price) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `mlx-community/Qwen3-4B-4bit` | mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX 4-bit | off | 32 | 1,000 | 0.323 | 0.162 | 760 | 0 | 404 / 496 | none (local) |
+| `glm-5.3` | OpenCode Go API; hosted API (OpenCode Go); hardware and precision unknown | on | 2,048 | 1,000 | 0.790 | 0.651 | 176 | 4 | 6042 / 11989 | $1.10 |
+
+`mlx-community/Qwen3-4B-4bit`:
 
 | Experts' label | Judge: yes | Judge: no | Judge: maybe | No label found |
 |---|---|---|---|---|
@@ -59,4 +62,12 @@ Judge: `mlx-community/Qwen3-4B-4bit` (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 
 | no | 5 | 107 | 226 | 0 |
 | maybe | 7 | 3 | 100 | 0 |
 
-The judge says maybe 760 times, and the experts 110 times. When it says yes or no (240 times), it agrees with the experts 223 times. Cohen's kappa is agreement beyond chance: 0 is chance, and 1 is full agreement.
+`glm-5.3`:
+
+| Experts' label | Judge: yes | Judge: no | Judge: maybe | No label found |
+|---|---|---|---|---|
+| yes | 437 | 20 | 94 | 1 |
+| no | 9 | 299 | 28 | 2 |
+| maybe | 33 | 22 | 54 | 1 |
+
+`mlx-community/Qwen3-4B-4bit` says maybe 760 times, and the experts 110 times. When it says yes or no (240 times), it agrees with the experts 223 times. `glm-5.3` says maybe 176 times, and the experts 110 times. When it says yes or no (820 times), it agrees with the experts 736 times. 4 replies had no label, and 4 of them used the whole limit of 2,048 tokens while still reasoning. Its 1,000 calls used 154,807 input and 201,796 output tokens (196,817 of them reasoning), as the API reported them: $1.10 at the provider's list price, and $0.33 of the plan's allowance (OpenCode Go API). Cohen's kappa is agreement beyond chance: 0 is chance, and 1 is full agreement.

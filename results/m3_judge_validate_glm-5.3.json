@@ -1,0 +1,54 @@
+{
+  "meta": {
+    "model": "glm-5.3",
+    "model_revision": "",
+    "backend": "OpenCode Go API",
+    "stop": [],
+    "judge_hardware": "hosted API (OpenCode Go); hardware and precision unknown",
+    "max_tokens": 2048,
+    "prompt_sha256": "cbb1260c1f33d0c2",
+    "queries_sha256": "9cc1e5374f500ec4",
+    "provider": "opencode-go",
+    "usage": {
+      "calls": 1000,
+      "input": 154807,
+      "output": 201796,
+      "reasoning": 196817,
+      "allowance": 0.331215,
+      "list_cost": 1.104049
+    },
+    "input": "question + PubMedQA long_answer (reference conclusion)",
+    "finished_utc": "2026-12-04T14:29:54+00:00"
+  },
+  "agreement": {
+    "n": 1000,
+    "accuracy": 0.79,
+    "cohen_kappa": 0.6505672458375904,
+    "unparsed": 4,
+    "confusion": {
+      "yes": {
+        "yes": 437,
+        "no": 20,
+        "maybe": 94,
+        "none": 1
+      },
+      "no": {
+        "yes": 9,
+        "no": 299,
+        "maybe": 28,
+        "none": 2
+      },
+      "maybe": {
+        "yes": 33,
+        "no": 22,
+        "maybe": 54,
+        "none": 1
+      }
+    },
+    "latency_ms": {
+      "p50": 6042.262166971341,
+      "p95": 11989.297208341299
+    },
+    "special_token_replies": 0
+  }
+}
