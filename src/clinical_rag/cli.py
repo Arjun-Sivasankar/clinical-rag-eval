@@ -262,6 +262,60 @@ def _load_rewrites(s, name: str) -> tuple[dict[str, dict] | None, dict | None]:
     return {r["qid"]: r for r in rows}, {"run": name, "sha256": _sha256(path), **config}
 
 
+def _llm_setup(args, hardware: str | None, hardware_flag: str) -> dict:
+    """Where the model runs: a local server (--base-url, --backend and a hardware label) or a
+    hosted --provider, which fills those in and needs a spending cap. The key is checked here,
+    before anything is written."""
+    import math
+
+    from .providers import PROVIDERS, api_key
+
+    hosted = PROVIDERS[args.provider] if args.provider else None
+    if hosted and (args.base_url or args.backend or hardware):
+        # the provider sets these, so the key only goes to its URL and the labels stay true
+        raise SystemExit(f"--provider sets --base-url, --backend and {hardware_flag} itself")
+    setup = {
+        "hosted": hosted,
+        "base_url": args.base_url or (hosted and hosted["base_url"]),
+        "backend": args.backend or (hosted and hosted["backend"]),
+        "hardware": hardware or (hosted and hosted["hardware"]),
+    }
+    if not (setup["base_url"] and setup["backend"] and setup["hardware"]):
+        raise SystemExit(f"give --base-url, --backend and {hardware_flag}, or a --provider")
+    if hosted and args.max_allowance is None:
+        raise SystemExit("a hosted run needs a spending cap: --max-allowance (USD)")
+    if args.max_allowance is not None and not (
+        math.isfinite(args.max_allowance) and args.max_allowance > 0
+    ):
+        raise SystemExit("--max-allowance must be a positive number of US dollars")
+    if args.max_allowance is not None and not hosted:
+        raise SystemExit("--max-allowance only works with a --provider that reports costs")
+    setup["key"] = api_key() if hosted else None
+    return setup
+
+
+def _llm_client(args, setup: dict, done: dict):
+    """The client for `_llm_setup`. A hosted client starts its spending at what the saved rows
+    of this run already used."""
+    from .generate import LLMClient
+    from .providers import USER_AGENT
+
+    if not setup["hosted"]:
+        return LLMClient(setup["base_url"], args.model)
+    return LLMClient(
+        setup["base_url"],
+        args.model,
+        api_key=setup["key"],
+        extra_body={},  # no Qwen-specific request fields: the API's defaults apply
+        headers={"User-Agent": USER_AGENT},
+        session_header=setup["hosted"]["session_header"],
+        timeout=300.0,  # reasoning models can take minutes
+        retries=1,  # a timed-out call may still be billed, and isn't counted
+        max_allowance=args.max_allowance,
+        spent=sum(r.get("usage", {}).get("allowance", 0.0) for r in done.values()),
+    )
+
+
 def cmd_rewrite(args) -> None:
     """Rewrite every question into a search query and save it, for `eval-retrieval --rewrites`.
     Resumable like `generate`."""
@@ -272,15 +326,20 @@ def cmd_rewrite(args) -> None:
 
     from .generate import (
         STOP,
-        LLMClient,
+        BudgetExceeded,
         has_special_token,
         parse_rewrite,
         rewrite_messages,
+        usage_totals,
     )
     from .metrics import percentiles
     from .rag import open_run
 
     s = get_settings()
+    setup = _llm_setup(args, args.generator_hardware, "--generator-hardware")
+    hosted = setup["hosted"]
+    if not hosted and not args.model_revision:
+        raise SystemExit("a local run needs --model-revision: the model commit the server loaded")
     queries = pd.read_parquet(s.data_dir / "queries.parquet")
     if args.limit_queries:
         queries = queries.head(args.limit_queries)
@@ -289,23 +348,32 @@ def cmd_rewrite(args) -> None:
         "task": "rewrite",
         "model": args.model,
         "model_revision": args.model_revision,
-        "backend": args.backend,
-        "generator_hardware": args.generator_hardware,
+        "backend": setup["backend"],
+        "generator_hardware": setup["hardware"],
         "prompt_sha256": _prompt_sha256(rewrite_messages("Q")),
-        "max_tokens": 64,
-        "stop": list(STOP),
+        "max_tokens": args.max_tokens,
+        "stop": [] if hosted else list(STOP),
         "queries_sha256": _input_hashes(s)["queries_sha256"],
     }
+    if hosted:
+        config |= {"provider": args.provider, "base_url": setup["base_url"]}
     done = open_run(rows_path, config)
+    stopped = None
     with (
-        LLMClient(args.base_url, args.model) as llm,
+        _llm_client(args, setup, done) as llm,
         open(rows_path, "a", encoding="utf-8", newline="\n") as f,
     ):
         todo = [row for row in queries.itertuples(index=False) if row.qid not in done]
-        for row in todo[:1]:  # warm-up, not saved: the first call after a start is slower
+        # warm-up, not saved: the first call after a local server starts is slower. A hosted
+        # API gets none, because it would be paid for and not counted.
+        for row in todo[: 0 if hosted else 1]:
             llm.chat(rewrite_messages(row.question), max_tokens=config["max_tokens"])
         for row in tqdm(todo, desc=args.name):
-            c = llm.chat(rewrite_messages(row.question), max_tokens=config["max_tokens"])
+            try:
+                c = llm.chat(rewrite_messages(row.question), max_tokens=config["max_tokens"])
+            except BudgetExceeded as e:
+                stopped = str(e)
+                break
             query = parse_rewrite(c.text, fallback="")
             out = {
                 "qid": row.qid,
@@ -315,20 +383,28 @@ def cmd_rewrite(args) -> None:
                 "completion_tokens": c.completion_tokens,
                 "ms": c.latency_ms,
             }
+            if usage := c.usage():
+                out["usage"] = usage
             f.write(json.dumps(out) + "\n")
             f.flush()
             done[row.qid] = out
     rows = [done[q] for q in queries["qid"] if q in done]
+    if stopped:
+        # no summary for part of a run: the rows stay, and the command with a higher cap
+        # continues it (the cap covers the whole run)
+        raise SystemExit(f"{args.name}: {stopped}; {len(rows)} of {len(queries)} rows saved")
     summary = {
         "n": len(rows),
         "fallbacks": sum(r["fallback"] for r in rows),
         "special_token_replies": sum(r["special_token"] for r in rows),
-        "hit_token_limit": sum(r["completion_tokens"] == config["max_tokens"] for r in rows),
+        "hit_token_limit": sum((r["completion_tokens"] or 0) >= config["max_tokens"] for r in rows),
         "query_words": percentiles([len(r["query"].split()) for r in rows]),
         "latency_ms": percentiles([r["ms"] for r in rows]),
     }
     repeated = Counter(r["query"] for r in rows).most_common(1)
     summary["most_repeated_query"] = repeated[0][1] if repeated else 0
+    if any("usage" in r for r in rows):
+        summary["usage"] = usage_totals(rows)
     meta = {**config, "finished_utc": datetime.now(UTC).isoformat(timespec="seconds")}
     (s.results_dir / f"{args.name}.json").write_text(
         json.dumps({"meta": meta, "summary": summary}, indent=2) + "\n",
@@ -493,10 +569,9 @@ def cmd_judge_validate(args) -> None:
 
     from tqdm import tqdm
 
-    from .generate import STOP, BudgetExceeded, LLMClient, has_special_token, usage_totals
+    from .generate import STOP, BudgetExceeded, has_special_token, usage_totals
     from .judge import agreement, judge, judge_messages
     from .metrics import percentiles
-    from .providers import PROVIDERS, USER_AGENT, api_key
     from .rag import open_run
 
     s = get_settings()
@@ -504,17 +579,10 @@ def cmd_judge_validate(args) -> None:
     if args.limit_queries:
         queries = queries.head(args.limit_queries)
     rows_path = s.results_dir / f"{args.name}.jsonl"
-    hosted = PROVIDERS[args.provider] if args.provider else None
-    base_url = args.base_url or (hosted and hosted["base_url"])
-    backend = args.backend or (hosted and hosted["backend"])
-    hardware = args.judge_hardware or (hosted and hosted["hardware"])
-    if not (base_url and backend and hardware):
-        raise SystemExit("give --base-url, --backend and --judge-hardware, or a --provider")
-    if hosted and args.max_allowance is None:
-        raise SystemExit("a hosted run needs a spending cap: --max-allowance (USD)")
-    if args.max_allowance is not None and not hosted:
-        raise SystemExit("--max-allowance only works with a --provider that reports costs")
-    key = api_key() if hosted else None  # before anything is written
+    setup = _llm_setup(args, args.judge_hardware, "--judge-hardware")
+    hosted, base_url, backend, hardware = (
+        setup[k] for k in ("hosted", "base_url", "backend", "hardware")
+    )
     # a hosted model gets no Qwen-specific request fields: its own defaults apply
     stop = [] if hosted else list(STOP)
     checksums = {
@@ -529,21 +597,7 @@ def cmd_judge_validate(args) -> None:
     if args.max_tokens != 32:
         config["max_tokens"] = args.max_tokens
     done = open_run(rows_path, config)
-    if hosted:
-        llm = LLMClient(
-            base_url,
-            args.model,
-            api_key=key,
-            extra_body={},
-            timeout=300.0,  # reasoning models can take minutes
-            retries=1,  # a timed-out call may still be billed, and isn't counted
-            headers={"User-Agent": USER_AGENT},
-            session_header=hosted["session_header"],
-            max_allowance=args.max_allowance,
-            spent=sum(r.get("usage", {}).get("allowance", 0.0) for r in done.values()),
-        )
-    else:
-        llm = LLMClient(base_url, args.model)
+    llm = _llm_client(args, setup, done)
     stopped = None
     with llm, open(rows_path, "a", encoding="utf-8", newline="\n") as f:
         for row in tqdm(queries.itertuples(index=False), total=len(queries), desc=args.name):
@@ -817,11 +871,16 @@ def main(argv: list[str] | None = None) -> None:
     pg.set_defaults(fn=cmd_generate)
 
     pw = sub.add_parser("rewrite", help="rewrite the questions into search queries (resumable)")
-    pw.add_argument("--base-url", required=True, help="OpenAI-compatible API, e.g. .../v1")
+    pw.add_argument("--provider", choices=sorted(PROVIDERS), help="a hosted API instead")
+    pw.add_argument(
+        "--max-allowance", type=float, help="stop once the run has used this much (USD)"
+    )
+    pw.add_argument("--base-url", help="OpenAI-compatible API (not needed with --provider)")
     pw.add_argument("--model", required=True)
-    pw.add_argument("--model-revision", required=True, help="model commit the server loaded")
-    pw.add_argument("--backend", required=True)
-    pw.add_argument("--generator-hardware", required=True)
+    pw.add_argument("--model-revision", default="", help="model commit the server loaded")
+    pw.add_argument("--backend", help="server and version (not needed with --provider)")
+    pw.add_argument("--generator-hardware", help="not needed with --provider")
+    pw.add_argument("--max-tokens", type=int, default=64, help="reply limit, with reasoning")
     pw.add_argument("--limit-queries", type=int, default=0)
     pw.add_argument("--name", required=True, help="results/<name>.jsonl and .json")
     pw.set_defaults(fn=cmd_rewrite)

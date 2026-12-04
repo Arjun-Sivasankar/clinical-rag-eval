@@ -494,6 +494,9 @@ python -m clinical_rag.cli rewrite --base-url http://127.0.0.1:8081/v1 \
   --model mlx-community/Qwen3-1.7B-bf16 --model-revision 9cd6692855d3e06772228e9a962b2606359b2d24 \
   --backend "mlx-lm 0.32.2, mlx 0.32.5" --generator-hardware "Mac mini M4 16 GB, MLX bf16" \
   --name m3_rewrites_qwen3-1.7b-bf16
+# or rewrite through the OpenCode Go API (key in CRAG_LLM_API_KEY, never saved; a cap is required)
+python -m clinical_rag.cli rewrite --provider opencode-go --model <model> --max-tokens 1024 \
+  --max-allowance 0.50 --name m3_rewrites_<model>
 # stop the model server, then start Qdrant; on Apple silicon, CRAG_DEVICE=mps uses the GPU (fp32)
 CRAG_DEVICE=mps python -m clinical_rag.cli eval-retrieval --reranker ncbi/MedCPT-Cross-Encoder \
   --systems "bm25,dense,hybrid_dbsf,hybrid_dbsf+rerank_parent,hybrid_dbsf+rerank_parent@rewrite" \
