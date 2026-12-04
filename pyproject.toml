@@ -24,7 +24,8 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "pre-commit>=3.7"]
 eval = ["ragas==0.4.4"]
-tracing = ["langfuse==5.2.0"]
+# FastAPI 0.165.1 calls get_logger() in a way OpenTelemetry API 1.46.0 refuses (#60)
+tracing = ["langfuse==5.2.0", "opentelemetry-api!=1.46.0"]
 
 [project.scripts]
 crag = "clinical_rag.cli:main"
