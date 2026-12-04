@@ -30,18 +30,20 @@ def judge(
     text: str,
     prompt: Prompt = JUDGE,
     tracer: Tracer | None = None,
-) -> tuple[str | None, str, float]:
-    """(label or None, raw reply, latency in ms)."""
+    max_tokens: int = 32,
+) -> tuple[str | None, str, float, dict]:
+    """(label or None, raw reply, latency in ms, token use and cost). The default of 32 tokens
+    leaves room for an empty <think></think> block before the one-line answer; hosted models
+    that reason first need more."""
     messages = judge_messages(question, text, prompt)
     tracer = tracer or NullTracer()
     with tracer.span(
         "judge", "generation", input=messages, model=llm.model, prompt=prompt.source
     ) as span:
-        # 32 tokens: room for an empty <think></think> block before the one-line answer
-        c = llm.chat(messages, max_tokens=32)
+        c = llm.chat(messages, max_tokens=max_tokens)
         label = parse_label(c.text)
         span.update(output=c.text, usage_details=token_usage(c), metadata={"label": label})
-    return label, c.text, c.latency_ms
+    return label, c.text, c.latency_ms, c.usage()
 
 
 def confusion(gold: Sequence[str], pred: Sequence[str | None]) -> dict[str, dict[str, int]]:
