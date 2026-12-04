@@ -24,7 +24,14 @@ from .metrics import percentiles
 from .rag import summarise
 from .ragas_eval import summarise_scores
 from .report import ROWS
-from .significance import compare, compare_ragas, holm_family, per_query, seed_checks
+from .significance import (
+    compare,
+    compare_answers,
+    compare_ragas,
+    holm_family,
+    per_query,
+    seed_checks,
+)
 
 # (files with the comparisons, file with their Holm-adjusted p-values)
 FAMILIES = (
@@ -154,12 +161,23 @@ def check_judge(results: Path, name: str = final.JUDGE) -> None:
         raise ValueError(f"{name}'s rows don't add up to its saved usage")
 
 
+def check_hosted_answers(results: Path) -> None:
+    """The hosted model's answers and their comparison with the local model's."""
+    if not (results / f"{final.HOSTED_ANSWERS}.json").exists():
+        return
+    check_answers(results, [final.HOSTED_ANSWERS])
+    runs = [results / f"{name}.jsonl" for name in (final.ANSWERS, final.HOSTED_ANSWERS)]
+    if not same([compare_answers(*runs)], _json(results, final.ANSWER_COMPARISON)):
+        raise ValueError(f"{final.ANSWER_COMPARISON} doesn't match its answer runs")
+
+
 def verify(results: Path) -> None:
     check_retrieval(results, dict.fromkeys(stem for _, stem, _ in ROWS))
     check_comparisons(results)
     ragas = [name for _, _, name in final.ROWS]
     generations = [_json(results, name)["meta"]["generations"] for name in ragas]
     check_answers(results, dict.fromkeys([final.ANSWERS, *generations]))
+    check_hosted_answers(results)
     check_ragas(results, ragas)
     for name in final.JUDGES:
         check_judge(results, name)

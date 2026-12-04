@@ -1,7 +1,8 @@
 """Paired significance for retrieval differences, computed from the per-query run files.
 
 Paired bootstrap over queries (95% CI of the difference) for Recall@1, MRR@10 and nDCG@10, plus
-an exact McNemar test on Recall@1 (which questions each system gets right at rank 1).
+an exact McNemar test on Recall@1 (which questions each system gets right at rank 1). Answer runs
+are compared the same way, on accuracy and macro-F1.
 """
 
 from __future__ import annotations
@@ -58,6 +59,60 @@ def compare(base_run: Path, new_run: Path, n_boot: int = 10_000, seed: int = 0) 
         }
     gained, lost, p = mcnemar_exact(mb["recall@1"], mn["recall@1"])
     out["mcnemar_recall@1"] = {"gained": gained, "lost": lost, "p_value": p}
+    return out
+
+
+ANSWER_LABELS = ("yes", "no", "maybe")
+
+
+def _answer_rows(path: Path) -> dict[str, tuple[str, str | None]]:
+    with open(path, encoding="utf-8") as f:
+        return {r["qid"]: (r["gold_label"], r["label"]) for r in map(json.loads, f)}
+
+
+def _macro_f1(gold: np.ndarray, pred: np.ndarray) -> np.ndarray:
+    """Macro-F1 over the last axis, for label codes 0..2 (-1: no label, always wrong)."""
+    f1s = []
+    for lab in range(len(ANSWER_LABELS)):
+        tp = np.sum((gold == lab) & (pred == lab), axis=-1)
+        fp = np.sum((gold != lab) & (pred == lab), axis=-1)
+        fn = np.sum((gold == lab) & (pred != lab), axis=-1)
+        denom = 2 * tp + fp + fn
+        f1s.append(np.divide(2 * tp, denom, out=np.zeros(denom.shape), where=denom > 0))
+    return np.mean(f1s, axis=0)
+
+
+def compare_answers(base: Path, new: Path, n_boot: int = 10_000, seed: int = 0) -> dict:
+    """Two answer runs on the same questions: accuracy and macro-F1 with paired bootstrap 95%
+    intervals of the difference, and an exact McNemar test on which answers are correct."""
+    rb, rn = _answer_rows(base), _answer_rows(new)
+    qids = sorted(rb)
+    if set(qids) != set(rn) or any(rb[q][0] != rn[q][0] for q in qids):
+        raise ValueError("answer runs must cover the same questions with the same gold labels")
+    code = {lab: i for i, lab in enumerate(ANSWER_LABELS)}
+    gold = np.array([code[rb[q][0]] for q in qids])
+    pb = np.array([code.get(rb[q][1], -1) for q in qids])
+    pn = np.array([code.get(rn[q][1], -1) for q in qids])
+    idx = np.random.default_rng(seed).integers(0, len(qids), size=(n_boot, len(qids)))
+    out = {"base": base.stem, "new": new.stem, "n_queries": len(qids)}
+    cb, cn = (pb == gold).astype(float), (pn == gold).astype(float)
+    for metric, b, n, boots in (
+        ("accuracy", cb.mean(), cn.mean(), (cn - cb)[idx].mean(axis=1)),
+        (
+            "macro_f1",
+            _macro_f1(gold, pb),
+            _macro_f1(gold, pn),
+            _macro_f1(gold[idx], pn[idx]) - _macro_f1(gold[idx], pb[idx]),
+        ),
+    ):
+        out[metric] = {
+            "base": float(b),
+            "new": float(n),
+            "diff": float(n - b),
+            "ci95": [float(np.percentile(boots, 2.5)), float(np.percentile(boots, 97.5))],
+        }
+    gained, lost, p = mcnemar_exact(cb, cn)
+    out["mcnemar_accuracy"] = {"gained": gained, "lost": lost, "p_value": p}
     return out
 
 
@@ -162,7 +217,8 @@ def holm_family(paths: list[Path]) -> list[dict]:
 def main(argv: list[str] | None = None) -> None:
     """`significance <base> <new>...` compares runs; `significance holm <files>...` adjusts a family
     of saved comparisons for multiple testing; `significance ragas <base> <new>...` compares
-    RAGAS runs, and `significance seeds <base> <new>...` does so with ten random seeds."""
+    RAGAS runs, and `significance seeds <base> <new>...` does so with ten random seeds.
+    `significance answers <base> <new>...` compares answer runs."""
     import sys
 
     argv = sys.argv[1:] if argv is None else argv
@@ -172,13 +228,15 @@ def main(argv: list[str] | None = None) -> None:
         ap.add_argument("--out", type=Path)
         args = ap.parse_args(argv[1:])
         results = holm_family(args.files)
-    elif argv and argv[0] in ("ragas", "seeds"):
+    elif argv and argv[0] in ("ragas", "seeds", "answers"):
         ap.add_argument("base", type=Path)
         ap.add_argument("new", nargs="+", type=Path)
         ap.add_argument("--out", type=Path)
         args = ap.parse_args(argv[1:])
         if argv[0] == "ragas":
             results = [compare_ragas(args.base, n) for n in args.new]
+        elif argv[0] == "answers":
+            results = [compare_answers(args.base, n) for n in args.new]
         else:
             results = seed_checks([(args.base, n) for n in args.new])
     else:

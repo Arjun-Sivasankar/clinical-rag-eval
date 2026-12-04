@@ -856,3 +856,25 @@ def test_repeated_judge_rows_are_refused(tmp_path):
     with pytest.raises(ValueError, match="more than once"):
         check_judge(root / "results")
     check_judge(root / "results", "no_such_run")  # nothing to check yet
+
+
+def test_the_hosted_answers_and_their_comparison_are_checked(tmp_path):
+    from clinical_rag.verify import check_hosted_answers
+
+    root = _copy(tmp_path)
+    check_hosted_answers(root / "results")
+    path = root / "results" / f"{final.ANSWER_COMPARISON}.json"
+    _edit_json(path, lambda data: data[0]["mcnemar_accuracy"].update(gained=1))
+    with pytest.raises(ValueError, match="doesn't match its answer runs"):
+        check_hosted_answers(root / "results")
+
+
+def test_the_hosted_answers_need_the_same_abstracts_and_prompt(tmp_path):
+    root = _copy(tmp_path)
+    assert "Going from the local model" in final.hosted_text(root / "results")
+    path = root / "results" / f"{final.HOSTED_ANSWERS}.json"
+    _edit_json(path, _set("meta", "top_k", value=5))
+    with pytest.raises(ValueError, match="differ in top_k"):
+        final.hosted_text(root / "results")
+    path.unlink()  # before the hosted run, there's no section
+    assert final.hosted_text(root / "results") == ""
