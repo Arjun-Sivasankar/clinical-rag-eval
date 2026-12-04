@@ -204,3 +204,18 @@ def test_rewrite_command_saves_queries_and_counts_fallbacks(project, monkeypatch
     assert (summary["n"], summary["fallbacks"]) == (len(QIDS), 1)
     assert summary["most_repeated_query"] == len(QIDS) - 2
     assert summary["special_token_replies"] == 1  # reported, so a missing stop token shows up
+
+
+def test_judge_validate_saves_agreement_and_the_model_revision(project, monkeypatch):
+    monkeypatch.setattr(generate, "LLMClient", lambda *a: fake_llm(lambda body: "Answer: yes"))
+    args = ["--base-url", "http://test/v1", "--model", "m", "--backend", "fake"]
+    args += ["--judge-hardware", "none"]
+    main(["judge-validate", *args, "--model-revision", "r1", "--name", "jv"])
+    saved = json.loads((project / "jv.json").read_text())
+    assert saved["meta"]["model_revision"] == "r1"
+    assert (saved["agreement"]["n"], saved["agreement"]["accuracy"]) == (len(QIDS), 1.0)
+    assert json.loads((project / "jv.config.json").read_text())["model_revision"] == "r1"
+    with pytest.raises(SystemExit, match="other settings"):  # rows of two revisions never mix
+        main(["judge-validate", *args, "--model-revision", "r2", "--name", "jv"])
+    main(["judge-validate", *args, "--name", "old"])  # without a revision, as on Kaggle
+    assert "model_revision" not in json.loads((project / "old.config.json").read_text())

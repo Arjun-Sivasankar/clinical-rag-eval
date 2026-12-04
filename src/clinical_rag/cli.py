@@ -504,6 +504,8 @@ def cmd_judge_validate(args) -> None:
         queries = queries.head(args.limit_queries)
     rows_path = s.results_dir / f"{args.name}.jsonl"
     config = {"model": args.model, "backend": args.backend, "task": "validate", "stop": list(STOP)}
+    if args.model_revision:
+        config["model_revision"] = args.model_revision
     done = open_run(rows_path, config)
     with (
         LLMClient(args.base_url, args.model) as llm,
@@ -523,6 +525,7 @@ def cmd_judge_validate(args) -> None:
     result["special_token_replies"] = sum(has_special_token(r["raw"]) for r in rows)
     meta = {
         "model": args.model,
+        "model_revision": args.model_revision,
         "backend": args.backend,
         "stop": list(STOP),
         "judge_hardware": args.judge_hardware,
@@ -774,6 +777,7 @@ def main(argv: list[str] | None = None) -> None:
     pj = sub.add_parser("judge-validate", help="judge agreement with expert labels (resumable)")
     pj.add_argument("--base-url", required=True)
     pj.add_argument("--model", required=True)
+    pj.add_argument("--model-revision", default="", help="model commit the server loaded")
     pj.add_argument("--backend", required=True)
     pj.add_argument("--judge-hardware", required=True)
     pj.add_argument("--limit-queries", type=int, default=0)

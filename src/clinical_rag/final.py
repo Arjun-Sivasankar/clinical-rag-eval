@@ -17,6 +17,8 @@ from .hardware import describe
 
 RETRIEVAL = "m3_retrieval_mac"
 ANSWERS = "m3_generate_rerank"
+JUDGE = "m3_judge_validate_qwen3-4b-4bit"
+LABELS = ("yes", "no", "maybe")
 # (label, system in the retrieval run, name of its `crag ragas` run)
 ROWS = [
     ("BM25", "bm25", "m3_ragas_bm25"),
@@ -210,11 +212,51 @@ def ablation_text(table: dict) -> str:
     )
 
 
+def judge_text(results_dir: Path) -> str:
+    """The judge's agreement with the experts' labels, or "" if the check hasn't run."""
+    if not (results_dir / f"{JUDGE}.json").exists():
+        return ""
+    data = _load(results_dir, JUDGE)
+    a, m, table = data["agreement"], data["meta"], data["agreement"]["confusion"]
+    if sum(sum(row.values()) for row in table.values()) != a["n"]:
+        raise ValueError(f"{JUDGE}'s table and its number of questions differ")
+    said = {label: sum(table[gold][label] for gold in LABELS) for label in LABELS}
+    committed = said["yes"] + said["no"]
+    agreed = table["yes"]["yes"] + table["no"]["no"]
+    experts = sum(table["maybe"].values())
+    lines = [
+        "| Experts' label | Judge: yes | Judge: no | Judge: maybe | No label found |",
+        "|---|---|---|---|---|",
+        *(
+            f"| {gold} | {table[gold]['yes']} | {table[gold]['no']} | {table[gold]['maybe']} "
+            f"| {table[gold]['none']} |"
+            for gold in LABELS
+        ),
+    ]
+    return (
+        f"Judge: `{m['model']}` ({m['backend']}; {m['judge_hardware']}). For each of "
+        f"{a['n']:,} questions, it read the question and the article's own conclusion, and said "
+        "whether that conclusion answers yes, no or maybe. This checks the judge, not the "
+        "pipeline's answers.\n\n"
+        "| Questions | Agrees with the experts | Cohen's kappa | Says maybe | p50 / p95 (ms) |\n"
+        "|---|---|---|---|---|\n"
+        f"| {a['n']:,} | {a['accuracy']:.3f} | {a['cohen_kappa']:.3f} | {said['maybe']} "
+        f"| {a['latency_ms']['p50']:.0f} / {a['latency_ms']['p95']:.0f} |\n\n"
+        + "\n".join(lines)
+        + f"\n\nThe judge says maybe {said['maybe']} times, and the experts {experts} times. When "
+        f"it says yes or no ({committed} times), it agrees with the experts {agreed} times. "
+        "Cohen's kappa is agreement beyond chance: 0 is chance, and 1 is full agreement.\n"
+    )
+
+
 def build(results_dir: Path) -> str:
-    """Markdown for the README: the answer run and the ablation, as far as they exist."""
+    """Markdown for the README: the answer run, the ablation and the judge check, as far as they
+    exist."""
     parts = []
     if run := answers(results_dir):
         parts.append("### Answers to all questions\n\n" + answers_text(run))
     if table := ablation(results_dir):
         parts.append("### Final ablation with RAGAS\n\n" + ablation_text(table))
+    if judge := judge_text(results_dir):
+        parts.append("### Checking the LLM judge against the experts\n\n" + judge)
     return "\n".join(parts)

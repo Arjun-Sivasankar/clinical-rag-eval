@@ -48,6 +48,7 @@ from clinical_rag.significance import holm_family
 from clinical_rag.verify import (
     check_answers,
     check_comparisons,
+    check_judge,
     check_ragas,
     check_retrieval,
     same,
@@ -804,3 +805,16 @@ def test_text_is_escaped():
 def test_holm_is_not_the_raw_p_value():
     rows = holm_family([ROOT / "results" / "m1_significance_vs_bm25.json"])
     assert any(r["p_holm"] > r["p_value"] for r in rows)
+
+
+def test_the_judge_agreement_is_checked(tmp_path):
+    root = _copy(tmp_path)
+    check_judge(root / "results")
+    path = root / "results" / f"{final.JUDGE}.json"
+    _edit_json(path, _set("agreement", "cohen_kappa", value=0.6))
+    with pytest.raises(ValueError, match="saved agreement"):
+        check_judge(root / "results")
+    _edit_rows(path.with_suffix(".jsonl"), lambda rows: rows.append(rows[0]))
+    with pytest.raises(ValueError, match="more than once"):
+        check_judge(root / "results")
+    check_judge(root / "results", "no_such_run")  # nothing to check yet

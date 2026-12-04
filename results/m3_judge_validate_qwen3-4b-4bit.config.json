@@ -1,0 +1,9 @@
+{
+  "model": "mlx-community/Qwen3-4B-4bit",
+  "backend": "mlx-lm 0.32.2, mlx 0.32.5",
+  "task": "validate",
+  "stop": [
+    "<|endoftext|>"
+  ],
+  "model_revision": "4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25"
+}
