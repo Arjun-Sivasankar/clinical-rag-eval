@@ -262,13 +262,18 @@ def _load_rewrites(s, name: str) -> tuple[dict[str, dict] | None, dict | None]:
     return {r["qid"]: r for r in rows}, {"run": name, "sha256": _sha256(path), **config}
 
 
-def _llm_setup(args, hardware: str | None) -> dict:
+def _llm_setup(args, hardware: str | None, hardware_flag: str) -> dict:
     """Where the model runs: a local server (--base-url, --backend and a hardware label) or a
     hosted --provider, which fills those in and needs a spending cap. The key is checked here,
     before anything is written."""
+    import math
+
     from .providers import PROVIDERS, api_key
 
     hosted = PROVIDERS[args.provider] if args.provider else None
+    if hosted and (args.base_url or args.backend or hardware):
+        # the provider sets these, so the key only goes to its URL and the labels stay true
+        raise SystemExit(f"--provider sets --base-url, --backend and {hardware_flag} itself")
     setup = {
         "hosted": hosted,
         "base_url": args.base_url or (hosted and hosted["base_url"]),
@@ -276,9 +281,13 @@ def _llm_setup(args, hardware: str | None) -> dict:
         "hardware": hardware or (hosted and hosted["hardware"]),
     }
     if not (setup["base_url"] and setup["backend"] and setup["hardware"]):
-        raise SystemExit("give --base-url, --backend and a hardware label, or a --provider")
+        raise SystemExit(f"give --base-url, --backend and {hardware_flag}, or a --provider")
     if hosted and args.max_allowance is None:
         raise SystemExit("a hosted run needs a spending cap: --max-allowance (USD)")
+    if args.max_allowance is not None and not (
+        math.isfinite(args.max_allowance) and args.max_allowance > 0
+    ):
+        raise SystemExit("--max-allowance must be a positive number of US dollars")
     if args.max_allowance is not None and not hosted:
         raise SystemExit("--max-allowance only works with a --provider that reports costs")
     setup["key"] = api_key() if hosted else None
@@ -327,7 +336,7 @@ def cmd_rewrite(args) -> None:
     from .rag import open_run
 
     s = get_settings()
-    setup = _llm_setup(args, args.generator_hardware)
+    setup = _llm_setup(args, args.generator_hardware, "--generator-hardware")
     hosted = setup["hosted"]
     if not hosted and not args.model_revision:
         raise SystemExit("a local run needs --model-revision: the model commit the server loaded")
@@ -388,7 +397,7 @@ def cmd_rewrite(args) -> None:
         "n": len(rows),
         "fallbacks": sum(r["fallback"] for r in rows),
         "special_token_replies": sum(r["special_token"] for r in rows),
-        "hit_token_limit": sum(r["completion_tokens"] == config["max_tokens"] for r in rows),
+        "hit_token_limit": sum((r["completion_tokens"] or 0) >= config["max_tokens"] for r in rows),
         "query_words": percentiles([len(r["query"].split()) for r in rows]),
         "latency_ms": percentiles([r["ms"] for r in rows]),
     }
@@ -570,7 +579,7 @@ def cmd_judge_validate(args) -> None:
     if args.limit_queries:
         queries = queries.head(args.limit_queries)
     rows_path = s.results_dir / f"{args.name}.jsonl"
-    setup = _llm_setup(args, args.judge_hardware)
+    setup = _llm_setup(args, args.judge_hardware, "--judge-hardware")
     hosted, base_url, backend, hardware = (
         setup[k] for k in ("hosted", "base_url", "backend", "hardware")
     )

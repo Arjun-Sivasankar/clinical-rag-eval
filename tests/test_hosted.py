@@ -6,7 +6,7 @@ import re
 
 import httpx
 import pytest
-from test_staged_runs import QIDS, project  # noqa: F401  (shared fixtures)
+from test_staged_runs import QIDS, fake_llm, project  # noqa: F401  (shared fixtures)
 
 from clinical_rag import generate
 from clinical_rag.cli import main
@@ -243,15 +243,69 @@ def test_a_hosted_rewrite_run_saves_use_and_makes_no_warm_up_call(project, monke
 def test_a_hosted_rewrite_run_stops_at_its_cap(project, monkeypatch):  # noqa: F811
     monkeypatch.setenv("CRAG_LLM_API_KEY", KEY)
     seen = _hosted(monkeypatch, allowance=0.5)
-    with pytest.raises(SystemExit, match="spending cap reached.*2 of"):
+    with pytest.raises(SystemExit, match=f"spending cap reached.*2 of {len(QIDS)} rows saved"):
         main([*REWRITE, "--max-allowance", "0.9", "--name", "rw_api"])
     assert len(seen) == 2 and not (project / "rw_api.json").exists()
+    main([*REWRITE, "--max-allowance", "100", "--name", "rw_api"])  # continues, not restarts
+    assert len(seen) == len(QIDS)
+    assert json.loads((project / "rw_api.json").read_text())["summary"]["n"] == len(QIDS)
     with pytest.raises(SystemExit, match="needs a spending cap"):
         main([*REWRITE, "--name", "rw_api2"])
 
 
+@pytest.mark.parametrize("cap", ["nan", "inf", "0", "-1"])
+def test_the_cap_must_be_a_positive_number(project, monkeypatch, cap):  # noqa: F811
+    monkeypatch.setenv("CRAG_LLM_API_KEY", KEY)
+    _hosted(monkeypatch)
+    with pytest.raises(SystemExit, match="must be a positive number"):
+        main([*REWRITE, "--max-allowance", cap, "--name", "rw_api"])
+
+
+@pytest.mark.parametrize(
+    "flag",
+    [["--base-url", "http://elsewhere/v1"], ["--backend", "b"], ["--generator-hardware", "h"]],
+)
+def test_a_provider_s_url_and_labels_cant_be_replaced(project, monkeypatch, flag):  # noqa: F811
+    monkeypatch.setenv("CRAG_LLM_API_KEY", KEY)
+    seen = _hosted(monkeypatch)
+    with pytest.raises(SystemExit, match="--provider sets"):
+        main([*REWRITE, *flag, "--max-allowance", "1", "--name", "rw_api"])
+    assert not seen and not (project / "rw_api.config.json").exists()
+
+
+def test_a_hosted_rewrite_run_without_the_key_writes_nothing(project, monkeypatch):  # noqa: F811
+    monkeypatch.delenv("CRAG_LLM_API_KEY", raising=False)
+    _hosted(monkeypatch)
+    with pytest.raises(SystemExit, match="set CRAG_LLM_API_KEY"):
+        main([*REWRITE, "--max-allowance", "1", "--name", "rw_api"])
+    assert not (project / "rw_api.config.json").exists()
+
+
+def test_a_local_rewrite_run_keeps_its_settings_and_warm_up(project, monkeypatch):  # noqa: F811
+    seen = []
+    monkeypatch.setattr(
+        generate, "LLMClient", lambda *a: fake_llm(lambda body: "Query: aspirin", seen)
+    )
+    local = ["rewrite", "--base-url", "http://test/v1", "--model", "m", "--backend", "b"]
+    main([*local, "--model-revision", "r", "--generator-hardware", "h", "--name", "loc"])
+    assert len(seen) == len(QIDS) + 1  # one unsaved warm-up call
+    assert "stop" in seen[0] and "chat_template_kwargs" in seen[0] and seen[0]["max_tokens"] == 64
+    config = json.loads((project / "loc.config.json").read_text())
+    assert set(config) == {
+        "task",
+        "model",
+        "model_revision",
+        "backend",
+        "generator_hardware",
+        "prompt_sha256",
+        "max_tokens",
+        "stop",
+        "queries_sha256",
+    }  # the same keys as the saved Qwen3-1.7B run, so it can be resumed
+
+
 def test_a_local_rewrite_run_still_needs_its_server_details(project, monkeypatch):  # noqa: F811
-    with pytest.raises(SystemExit, match="give --base-url"):
+    with pytest.raises(SystemExit, match="give --base-url, --backend and --generator-hardware"):
         main(["rewrite", "--model", "m", "--model-revision", "r", "--name", "x"])
     local = ["rewrite", "--base-url", "http://test/v1", "--model", "m", "--backend", "b"]
     with pytest.raises(SystemExit, match="needs --model-revision"):
