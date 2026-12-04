@@ -26,7 +26,7 @@ from .ragas_eval import summarise_scores
 from .report import ROWS
 from .significance import (
     compare,
-    compare_answers,
+    compare_answer_runs,
     compare_ragas,
     holm_family,
     per_query,
@@ -173,8 +173,23 @@ def check_hosted_answers(results: Path) -> None:
         raise ValueError(f"{final.HOSTED_ANSWERS} didn't get the same abstracts")
     check_answers(results, [final.HOSTED_ANSWERS])
     final.hosted_text(results)  # the same settings, and the comparison is of these two runs
-    if not same([compare_answers(*runs)], _json(results, final.ANSWER_COMPARISON)):
+    if not same(compare_answer_runs(runs[0], runs[1:]), _json(results, final.ANSWER_COMPARISON)):
         raise ValueError(f"{final.ANSWER_COMPARISON} doesn't match its answer runs")
+
+
+def check_hosted_pipelines(results: Path) -> None:
+    """The hosted model's answers for every pipeline and their comparisons."""
+    names = [name for _, _, name in final.HOSTED_ROWS]
+    if not all((results / f"{name}.json").exists() for name in names):
+        if (results / f"{final.HOSTED_PIPELINES}.json").exists():
+            raise ValueError(f"{final.HOSTED_PIPELINES} is missing some of its answer runs")
+        return
+    check_answers(results, names)
+    base = results / f"{names[final.HOSTED_BASE]}.jsonl"
+    others = [results / f"{n}.jsonl" for i, n in enumerate(names) if i != final.HOSTED_BASE]
+    if not same(compare_answer_runs(base, others), _json(results, final.HOSTED_PIPELINES)):
+        raise ValueError(f"{final.HOSTED_PIPELINES} doesn't match its answer runs")
+    final.hosted_pipelines_text(results)  # each run used its own search and the same settings
 
 
 def verify(results: Path) -> None:
@@ -184,6 +199,7 @@ def verify(results: Path) -> None:
     generations = [_json(results, name)["meta"]["generations"] for name in ragas]
     check_answers(results, dict.fromkeys([final.ANSWERS, *generations]))
     check_hosted_answers(results)
+    check_hosted_pipelines(results)
     check_ragas(results, ragas)
     for name in final.JUDGES:
         check_judge(results, name)

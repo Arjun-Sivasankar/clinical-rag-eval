@@ -119,6 +119,15 @@ def compare_answers(base: Path, new: Path, n_boot: int = 10_000, seed: int = 0) 
     return out
 
 
+def compare_answer_runs(base: Path, news: list[Path]) -> list[dict]:
+    """Each answer run against `base`, with the McNemar p-values Holm-adjusted across them."""
+    out = [compare_answers(base, new) for new in news]
+    adjusted = holm([r["mcnemar_accuracy"]["p_value"] for r in out])
+    for r, p in zip(out, adjusted, strict=True):
+        r["mcnemar_accuracy"]["p_holm"] = p
+    return out
+
+
 RAGAS_METRICS = ("faithfulness", "context_recall", "answer_correctness")
 
 
@@ -239,7 +248,7 @@ def main(argv: list[str] | None = None) -> None:
         if argv[0] == "ragas":
             results = [compare_ragas(args.base, n) for n in args.new]
         elif argv[0] == "answers":
-            results = [compare_answers(args.base, n) for n in args.new]
+            results = compare_answer_runs(args.base, args.new)
         else:
             results = seed_checks([(args.base, n) for n in args.new])
     else:

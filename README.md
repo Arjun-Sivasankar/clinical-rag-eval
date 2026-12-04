@@ -23,7 +23,8 @@ answers to all 1,000 questions and the API in Docker are done. So are the RAGAS 
 questions per pipeline. The LLM judge has been checked against the experts' labels: the small
 local model isn't good enough to use, and GLM-5.3 through the OpenCode Go API agrees with the
 experts on about four questions in five. DeepSeek V4.1 Flash through the same API answers the
-1,000 questions from the same abstracts far better than the local model (see
+1,000 questions from the same abstracts far better than the local model, and with it only
+BM25 gives clearly worse answers than the other pipelines (see
 [Answer quality](#answer-quality-m3)). A recorded Langfuse trace comes next. The demo
 (`space/`) works locally, but isn't published. See the
 [milestones](https://github.com/Arjun-Sivasankar/clinical-rag-eval/milestones).
@@ -342,6 +343,20 @@ Both models got the same 1,000 questions, the same top 3 abstracts for each (`hy
 
 Going from the local model to `deepseek-v4.1-flash` changes accuracy by +22.3 points (95% interval +18.8 to +25.8) and macro-F1 by +0.223 (+0.190 to +0.256). The hosted model answers 299 questions correctly that the local model gets wrong, and 76 the other way round (exact McNemar p = 2e-32). Its 1,000 calls used 1,018,521 input and 303,694 output tokens (230,501 of them reasoning), as the API reported them: $0.33 at the provider's list price, and $0.20 of the plan's allowance (OpenCode Go API). Its times include the network and an unknown server, so they can't be compared with the Mac's.
 
+### Every pipeline with the hosted model
+
+`deepseek-v4.1-flash` (hosted API (OpenCode Go); hardware and precision unknown) answered all 1,000 questions for each pipeline, from the top 3 abstracts its search saved, with the same prompt. Recall@1 is the search's own score (Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32). Each pipeline is compared with hybrid + reranking on the same questions: the difference in accuracy with a paired bootstrap 95% interval, and an exact McNemar test, Holm-adjusted across the four comparisons.
+
+| Pipeline | Recall@1 (search) | Gold abstract in the context | Accuracy | Macro-F1 | Cites the gold abstract | No label found | Accuracy vs hybrid + reranking, points (95% interval) | McNemar p (Holm) |
+|---|---|---|---|---|---|---|---|---|
+| BM25 | 0.793 | 0.882 | 0.583 | 0.541 | 0.876 | 0 | -4.0 (-6.5 to -1.5) | 0.010 |
+| Dense | 0.823 | 0.928 | 0.623 | 0.573 | 0.920 | 0 | +0.0 (-2.2 to +2.2) | 1.000 |
+| Hybrid DBSF | 0.842 | 0.935 | 0.615 | 0.565 | 0.929 | 0 | -0.8 (-2.9 to +1.2) | 1.000 |
+| Hybrid + MedCPT reranking | 0.891 | 0.969 | 0.623 | 0.573 | 0.951 | 0 | (baseline) | - |
+| Hybrid + reranking + query rewriting | 0.866 | 0.949 | 0.634 | 0.573 | 0.940 | 0 | +1.1 (-1.0 to +3.2) | 1.000 |
+
+The rewriting row searched with the queries of `m3_rewrites_qwen3-1.7b-bf16`. The five runs used $1.67 at the provider's list price, and $1.00 of the plan's allowance. Some of them ran at the same time, and two were continued after the API's rate limit stopped them, so their times aren't shown.
+
 ### Final ablation with RAGAS
 
 | Pipeline | Recall@5 | nDCG@10 | Faithfulness | Context recall | Answer correctness | Retrieval p95 (ms) |
@@ -415,6 +430,19 @@ For each question, a judge read the question and the article's own conclusion, a
   hardware and precision aren't known, so its times aren't compared with the Mac's. The prompt
   wasn't changed. Per-question answers are in `results/m3_generate_rerank_deepseek-v4.1-flash.*`,
   and the comparison in `results/m3_significance_answers.json`.
+- **With the hosted model, only BM25 gives clearly worse answers.** DeepSeek V4.1 Flash answered
+  the 1,000 questions once for each pipeline, from that pipeline's own top 3 abstracts. BM25 is
+  4.0 points below hybrid + reranking (95% interval -6.5 to -1.5; McNemar p = 0.010 after the
+  Holm adjustment). Dense search, hybrid search and query rewriting are all within about a point
+  of it, and none of those differences can be told apart from chance (Holm p = 1.000). From BM25
+  to hybrid + reranking, Recall@1 rises from 0.793 to 0.891 and the right abstract is in the
+  prompt for 969 questions instead of 882. Above dense search, that better search didn't show up
+  in this model's answers. Even where the accuracy is the same (dense search and hybrid +
+  reranking, both 0.623), the two runs differ on 130 questions, 65 each way. The same pipeline
+  wasn't run twice, so how much the hosted model's answers vary from run to run isn't known. The
+  rewriting row searched with Qwen3-1.7B's rewritten queries; DeepSeek's own rewrites haven't
+  been searched yet. The answers are in `results/m3_generate_<pipeline>_deepseek-v4.1-flash.*`,
+  and the comparisons in `results/m3_significance_answers_pipelines.json`.
 - **The RAGAS scores don't show a clear difference between hybrid + reranking and the other
   pipelines.** The other four were each compared with it on the same 30 questions, with a paired
   percentile bootstrap on each of the three scores. They weren't compared with each other. Of the
@@ -561,6 +589,18 @@ python -m clinical_rag.cli generate --provider opencode-go --model deepseek-v4.1
   --system hybrid_dbsf+rerank_parent --name m3_generate_rerank_deepseek-v4.1-flash
 python -m clinical_rag.significance answers results/m3_generate_rerank.jsonl \
   results/m3_generate_rerank_deepseek-v4.1-flash.jsonl --out results/m3_significance_answers.json
+```
+
+The same command with `--system bm25`, `dense`, `hybrid_dbsf` and
+`hybrid_dbsf+rerank_parent@rewrite` (names `m3_generate_<bm25|dense|hybrid|rewrite>_deepseek-v4.1-flash`)
+answers for every pipeline. Run them one at a time: four at once hit the API's rate limit, and a
+stopped run continues when the command runs again. Then compare each with hybrid + reranking:
+
+```bash
+D=results/m3_generate; M=deepseek-v4.1-flash
+python -m clinical_rag.significance answers ${D}_rerank_$M.jsonl ${D}_bm25_$M.jsonl \
+  ${D}_dense_$M.jsonl ${D}_hybrid_$M.jsonl ${D}_rewrite_$M.jsonl \
+  --out results/m3_significance_answers_pipelines.json
 ```
 
 Then stop the server, start it again with the evaluator, and score the answers. The judge check

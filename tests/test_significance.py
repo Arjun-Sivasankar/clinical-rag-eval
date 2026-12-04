@@ -171,3 +171,19 @@ def test_an_answer_run_with_a_repeated_question_is_refused(tmp_path):
     twice.write_text(base.read_text() + base.read_text().splitlines()[0] + "\n")
     with pytest.raises(ValueError, match="more than once"):
         compare_answers(base, twice)
+
+
+def test_several_answer_runs_are_holm_adjusted_together(tmp_path):
+    from clinical_rag.significance import compare_answer_runs, compare_answers, holm
+
+    gold = ["yes", "no", "maybe", "yes", "no", "yes"]
+    base = _answers(tmp_path / "base.jsonl", ["yes", "yes", None, "maybe", "no", "no"], gold)
+    news = [
+        _answers(tmp_path / "a.jsonl", ["yes", "no", "maybe", "yes", "maybe", "no"], gold),
+        _answers(tmp_path / "b.jsonl", ["no", "no", "no", "no", "no", "no"], gold),
+    ]
+    out = compare_answer_runs(base, news)
+    alone = [compare_answers(base, new) for new in news]
+    expected = holm([r["mcnemar_accuracy"]["p_value"] for r in alone])
+    assert [r["mcnemar_accuracy"].pop("p_holm") for r in out] == pytest.approx(expected)
+    assert out == alone  # apart from the adjusted p, each comparison is the same as alone

@@ -45,6 +45,16 @@ ROWS = [
         "m3_ragas_rewrite",
     ),
 ]
+# every pipeline answered by the hosted model, in the order of ROWS, and the comparison of each
+# with the reranking row (HOSTED_ANSWERS)
+HOSTED_ROWS = [
+    (label, system, f"m3_generate_{short}_deepseek-v4.1-flash")
+    for (label, system, _), short in zip(
+        ROWS, ("bm25", "dense", "hybrid", "rerank", "rewrite"), strict=True
+    )
+]
+HOSTED_BASE = 3
+HOSTED_PIPELINES = "m3_significance_answers_pipelines"
 # Planned questions per row: the first ones in dataset order. Chosen from a timing sample
 # (results/m3_ragas_timing.json), not from any scores.
 RAGAS_N = 30
@@ -395,6 +405,69 @@ def hosted_text(results_dir: Path) -> str:
     )
 
 
+def _points(diff: float, ci: list[float]) -> str:
+    return f"{diff * 100:+.1f} ({ci[0] * 100:+.1f} to {ci[1] * 100:+.1f})"
+
+
+def hosted_pipelines_text(results_dir: Path) -> str:
+    """The hosted model's answers for every pipeline, each compared with hybrid + reranking, or ""
+    until every run exists."""
+    names = [name for _, _, name in HOSTED_ROWS]
+    if not all((results_dir / f"{name}.json").exists() for name in names):
+        return ""
+    retrieval = _load(results_dir, RETRIEVAL)
+    systems = {s["system"]: s for s in retrieval["summaries"]}
+    runs = {name: _load(results_dir, name) for name in names}
+    base = names[HOSTED_BASE]
+    first = runs[base]["meta"]
+    for _, system, name in HOSTED_ROWS:
+        meta = runs[name]["meta"]
+        if meta["system"] != system:
+            raise ValueError(f"{name} answered for {meta['system']}, not {system}")
+        if meta.get("retrieval_sha256") != retrieval["meta"]["runs_sha256"][system]:
+            raise ValueError(f"{name} didn't use the {system} rows of {RETRIEVAL}")
+        _same(name, meta, base, retrieval["meta"], ("queries_sha256", "docs_sha256"))
+        _same(name, meta, base, first, (*GENERATOR, "provider"))
+    comparisons = _load(results_dir, HOSTED_PIPELINES)
+    others = [name for name in names if name != base]
+    if [(c["base"], c["new"]) for c in comparisons] != [(base, name) for name in others]:
+        raise ValueError(f"{HOSTED_PIPELINES} compares other runs")
+    against = {c["new"]: c for c in comparisons}
+    lines = [
+        "| Pipeline | Recall@1 (search) | Gold abstract in the context | Accuracy | Macro-F1 "
+        "| Cites the gold abstract | No label found | Accuracy vs hybrid + reranking, points "
+        "(95% interval) | McNemar p (Holm) |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
+    for label, system, name in HOSTED_ROWS:
+        s = runs[name]["summary"]
+        c = against.get(name)
+        diff = _points(c["accuracy"]["diff"], c["accuracy"]["ci95"]) if c else "(baseline)"
+        p = f"{c['mcnemar_accuracy']['p_holm']:.3f}" if c else "-"
+        lines.append(
+            f"| {label} | {systems[system]['recall@1']:.3f} | {s['gold_in_context']:.3f} "
+            f"| {s['accuracy']:.3f} | {s['macro_f1']:.3f} | {s['cites_gold']:.3f} "
+            f"| {s['unparsed']} | {diff} | {p} |"
+        )
+    allowance = sum(runs[n]["summary"]["usage"]["allowance"] for n in names)
+    list_cost = sum(runs[n]["summary"]["usage"]["list_cost"] for n in names)
+    rewrites = runs[names[-1]]["meta"].get("rewrites") or {}
+    return (
+        f"`{first['model']}` ({first['generator_hardware']}) answered all "
+        f"{runs[base]['summary']['n']:,} questions for each pipeline, from the top "
+        f"{first['top_k']} abstracts its search saved, with the same prompt. Recall@1 is the "
+        f"search's own score ({describe(retrieval['meta'])}). Each pipeline is compared with "
+        "hybrid + reranking on the same questions: the difference in accuracy with a paired "
+        "bootstrap 95% interval, and an exact McNemar test, Holm-adjusted across the four "
+        "comparisons.\n\n"
+        + "\n".join(lines)
+        + f"\n\nThe rewriting row searched with the queries of `{rewrites.get('run', '?')}`. The "
+        f"five runs used ${list_cost:.2f} at the provider's list price, and ${allowance:.2f} of "
+        "the plan's allowance. Some of them ran at the same time, and two were continued after the "
+        "API's rate limit stopped them, so their times aren't shown.\n"
+    )
+
+
 def build(results_dir: Path) -> str:
     """Markdown for the README: the answer run, the ablation and the judge check, as far as they
     exist."""
@@ -403,6 +476,8 @@ def build(results_dir: Path) -> str:
         parts.append("### Answers to all questions\n\n" + answers_text(run))
     if hosted := hosted_text(results_dir):
         parts.append("### A hosted model on the same abstracts\n\n" + hosted)
+    if pipelines := hosted_pipelines_text(results_dir):
+        parts.append("### Every pipeline with the hosted model\n\n" + pipelines)
     if table := ablation(results_dir):
         parts.append("### Final ablation with RAGAS\n\n" + ablation_text(table))
     if judge := judge_text(results_dir):
