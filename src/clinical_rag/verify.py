@@ -3,7 +3,8 @@
 Scores are worked out again from the saved rows. Comparisons, intervals, p-values and seed checks
 are worked out again with the same code that made them. Any difference is an error. This can't
 check the rows themselves, because that would mean running the models again, or the search
-latencies, because the time for each question isn't saved.
+latencies, because the time for each question isn't saved. The judge's times are saved, so
+those are checked.
 """
 
 from __future__ import annotations
@@ -17,7 +18,9 @@ from pathlib import Path
 
 from . import final
 from .config import REPO_ROOT
+from .generate import has_special_token
 from .judge import agreement
+from .metrics import percentiles
 from .rag import summarise
 from .ragas_eval import summarise_scores
 from .report import ROWS
@@ -141,6 +144,8 @@ def check_judge(results: Path, name: str = final.JUDGE) -> None:
         return
     rows = read_rows(results / f"{name}.jsonl")
     again = agreement([r["gold"] for r in rows], [r["judge"] for r in rows])
+    again["latency_ms"] = percentiles([r["ms"] for r in rows])
+    again["special_token_replies"] = sum(has_special_token(r["raw"]) for r in rows)
     saved = _json(results, name)["agreement"]
     if not same(again, {k: saved.get(k) for k in again}):
         raise ValueError(f"{name}'s rows don't add up to its saved agreement")

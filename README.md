@@ -387,15 +387,18 @@ The judge says maybe 760 times, and the experts 110 times. When it says yes or n
   seeds (`results/m3_ragas_bootstrap_seeds.json`). The intervals aren't adjusted for making 12
   comparisons, so this isn't enough to name a winner. Better retrieval scores (over all 1,000 questions) didn't
   clearly mean better RAGAS scores (over 30). All 12 are in `results/m3_ragas_significance.json`.
-- **The LLM judge isn't reliable enough to use.** It answers "maybe" for most questions, even
-  when it reads the article's own conclusion, so it agrees with the experts far less often than
-  always saying "yes" would. When it does say yes or no, it's usually right. The answer model
-  has the same habit, with a similar instruction about "maybe" in its prompt. That may be the
-  cause, but it isn't tested. The prompt wasn't changed after seeing this result, because there
-  are no held-out questions to tune it on. So the pipeline's answers are still scored by reading
-  their `Answer:` line, not by the judge. A larger judge (8B, in `notebooks/`) hasn't been run.
+- **This LLM judge (Qwen3-4B, 4-bit, one prompt) isn't reliable enough to use.** It answers
+  "maybe" for most questions, even though it reads the article's own conclusion. So on accuracy it
+  agrees with the experts far less often than always saying "yes" would, although its kappa is
+  above the 0 that always saying "yes" gets. When it does say yes or no, it's usually right. The
+  answer model has the same habit. None of the possible causes is tested: the wording about
+  "maybe" in the prompt, the small 4-bit model, thinking being turned off, or the limit of 32
+  tokens for a reply. The prompt wasn't changed after seeing this result, because there are no
+  held-out questions to tune it on. So the pipeline's answers are still scored by reading their
+  `Answer:` line, not by the judge. A larger judge (8B, in `notebooks/`) hasn't been run.
 - The RAGAS evaluator is a 4B model, quantized to 4 bits, that hasn't been checked against
-  experts. The scores depend on it and on the RAGAS version, so compare them only within this
+  experts. The same model, used as the yes/no/maybe judge, agreed poorly with the experts (see
+  above), so treat the RAGAS scores with extra care. The scores depend on it and on the RAGAS version, so compare them only within this
   table. The number of questions (30) came from a timing sample (`results/m3_ragas_timing.json`),
   not from the scores. They're the first 30 in dataset order. Per-answer scores are in `results/m3_ragas_*.jsonl`.
 
@@ -501,7 +504,7 @@ python -m clinical_rag.cli generate --base-url http://127.0.0.1:8081/v1 \
 ```
 
 Then stop the server, start it again with the evaluator, and score the answers. The judge check
-uses the same server:
+uses the same model. Restart the server before it:
 
 ```bash
 # terminal 1

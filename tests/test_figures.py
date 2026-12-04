@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from clinical_rag import figures as module
-from clinical_rag import final
+from clinical_rag import final, report
 from clinical_rag.figures import (
     ANSWERS,
     BANDS,
@@ -807,13 +807,41 @@ def test_holm_is_not_the_raw_p_value():
     assert any(r["p_holm"] > r["p_value"] for r in rows)
 
 
-def test_the_judge_agreement_is_checked(tmp_path):
+@pytest.mark.parametrize(
+    "path",
+    [
+        ("n",),
+        ("accuracy",),
+        ("cohen_kappa",),
+        ("unparsed",),
+        ("confusion", "yes", "maybe"),
+        ("latency_ms", "p95"),
+        ("special_token_replies",),
+    ],
+)
+def test_every_saved_judge_number_is_checked(tmp_path, path):
     root = _copy(tmp_path)
     check_judge(root / "results")
-    path = root / "results" / f"{final.JUDGE}.json"
-    _edit_json(path, _set("agreement", "cohen_kappa", value=0.6))
+    _edit_json(root / "results" / f"{final.JUDGE}.json", _set("agreement", *path, value=7))
     with pytest.raises(ValueError, match="saved agreement"):
         check_judge(root / "results")
+    with pytest.raises(ValueError, match="saved agreement"):  # and it's part of the full check
+        verify(root / "results")
+
+
+def test_the_readme_tables_and_the_summary_are_up_to_date():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    results, answers = report.build(ROOT / "results"), final.build(ROOT / "results")
+    hint = "run python -m clinical_rag.report"
+    assert splice(readme, results) == readme, hint
+    assert splice(readme, answers, report.ANSWERS) == readme, hint
+    summary = (ROOT / "results" / "summary.md").read_text(encoding="utf-8")
+    assert summary == f"{results}\n{answers}", hint
+
+
+def test_repeated_judge_rows_are_refused(tmp_path):
+    root = _copy(tmp_path)
+    path = root / "results" / f"{final.JUDGE}.json"
     _edit_rows(path.with_suffix(".jsonl"), lambda rows: rows.append(rows[0]))
     with pytest.raises(ValueError, match="more than once"):
         check_judge(root / "results")
