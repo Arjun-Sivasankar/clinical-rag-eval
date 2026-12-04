@@ -67,7 +67,10 @@ ANSWER_LABELS = ("yes", "no", "maybe")
 
 def _answer_rows(path: Path) -> dict[str, tuple[str, str | None]]:
     with open(path, encoding="utf-8") as f:
-        return {r["qid"]: (r["gold_label"], r["label"]) for r in map(json.loads, f)}
+        rows = [json.loads(line) for line in f if line.strip()]
+    if len({r["qid"] for r in rows}) != len(rows):
+        raise ValueError(f"{path.name} has the same question more than once")
+    return {r["qid"]: (r["gold_label"], r["label"]) for r in rows}
 
 
 def _macro_f1(gold: np.ndarray, pred: np.ndarray) -> np.ndarray:

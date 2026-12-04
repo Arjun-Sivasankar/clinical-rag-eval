@@ -31,9 +31,9 @@ Pipeline: `hybrid_dbsf+rerank_parent` (ncbi/MedCPT-Cross-Encoder), top 3 abstrac
 |---|---|---|---|---|---|---|---|
 | 1,000 | 0.400 | 0.350 | 0.552 / 0.237 | 0.969 | 0.591 | 34 | 6.6 / 9.5 |
 
-### A larger hosted model on the same abstracts
+### A hosted model on the same abstracts
 
-Both models got the same 1,000 questions, the same three abstracts for each (`hybrid_dbsf+rerank_parent`, from the saved search) and the same prompt.
+Both models got the same 1,000 questions, the same top 3 abstracts for each (`hybrid_dbsf+rerank_parent`, from the saved search) and the same prompt.
 
 | Generator | Where it ran | Reasoning | Reply limit | Accuracy | Macro-F1 | Says maybe | Cites the gold abstract | No label found | Generation p50 / p95 (s) |
 |---|---|---|---|---|---|---|---|---|---|

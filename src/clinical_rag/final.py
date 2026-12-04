@@ -242,6 +242,11 @@ def _cut_off(results_dir: Path, name: str, max_tokens: int | None) -> tuple[int,
     return len(cut), sum(u.get("reasoning", 0) >= max_tokens for u in cut)
 
 
+def _reasoning(meta: dict, usage: dict) -> str:
+    """Local runs always send enable_thinking=False; hosted ones keep the API's default."""
+    return "off" if "provider" not in meta else "on" if usage.get("reasoning") else "none"
+
+
 def judge_text(results_dir: Path) -> str:
     """Each judge's agreement with the experts' labels, or "" if no check has run."""
     names = [name for name in JUDGES if (results_dir / f"{name}.json").exists()]
@@ -262,7 +267,7 @@ def judge_text(results_dir: Path) -> str:
         prompts.add(m.get("prompt_sha256"))
         usage = m.get("usage", {})
         # local runs always send enable_thinking=False; hosted ones keep the API's default
-        reasoning = "off" if "provider" not in m else "on" if usage.get("reasoning") else "none"
+        reasoning = _reasoning(m, usage)
         cost = f"${usage['list_cost']:.2f}" if "list_cost" in usage else "none (local)"
         rows.append(
             f"| `{m['model']}` | {m['backend']}; {m['judge_hardware']} | {reasoning} "
@@ -361,7 +366,7 @@ def hosted_text(results_dir: Path) -> str:
     for run in runs:
         s, m = run["summary"], run["meta"]
         lat = s["latency_ms"]["generate"]
-        reasoning = "on" if s.get("usage", {}).get("reasoning") else "off"
+        reasoning = _reasoning(m, s.get("usage", {}))
         lines.append(
             f"| `{m['model']}` | {m['generator_hardware']} | {reasoning} | {m['max_tokens']:,} "
             f"| {s['accuracy']:.3f} | {s['macro_f1']:.3f} | {s['pred_counts']['maybe']} "
@@ -371,8 +376,9 @@ def hosted_text(results_dir: Path) -> str:
     hosted, acc, f1 = runs[1], cmp["accuracy"], cmp["macro_f1"]
     u, mc = hosted["summary"]["usage"], cmp["mcnemar_accuracy"]
     return (
-        f"Both models got the same {cmp['n_queries']:,} questions, the same three abstracts for "
-        f"each (`{hosted['meta']['system']}`, from the saved search) and the same prompt.\n\n"
+        f"Both models got the same {cmp['n_queries']:,} questions, the same top "
+        f"{hosted['meta']['top_k']} abstracts for each (`{hosted['meta']['system']}`, from the "
+        "saved search) and the same prompt.\n\n"
         + "\n".join(lines)
         + f"\n\nGoing from the local model to `{hosted['meta']['model']}` changes accuracy by "
         f"{acc['diff'] * 100:+.1f} points (95% interval {acc['ci95'][0] * 100:+.1f} to "
@@ -396,7 +402,7 @@ def build(results_dir: Path) -> str:
     if run := answers(results_dir):
         parts.append("### Answers to all questions\n\n" + answers_text(run))
     if hosted := hosted_text(results_dir):
-        parts.append("### A larger hosted model on the same abstracts\n\n" + hosted)
+        parts.append("### A hosted model on the same abstracts\n\n" + hosted)
     if table := ablation(results_dir):
         parts.append("### Final ablation with RAGAS\n\n" + ablation_text(table))
     if judge := judge_text(results_dir):

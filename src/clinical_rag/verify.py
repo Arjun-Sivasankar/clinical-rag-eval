@@ -164,9 +164,15 @@ def check_judge(results: Path, name: str = final.JUDGE) -> None:
 def check_hosted_answers(results: Path) -> None:
     """The hosted model's answers and their comparison with the local model's."""
     if not (results / f"{final.HOSTED_ANSWERS}.json").exists():
+        if (results / f"{final.ANSWER_COMPARISON}.json").exists():
+            raise ValueError(f"{final.ANSWER_COMPARISON} has no {final.HOSTED_ANSWERS} run")
         return
-    check_answers(results, [final.HOSTED_ANSWERS])
     runs = [results / f"{name}.jsonl" for name in (final.ANSWERS, final.HOSTED_ANSWERS)]
+    base, hosted = ({r["qid"]: r["contexts"] for r in read_rows(path)} for path in runs)
+    if base != hosted:
+        raise ValueError(f"{final.HOSTED_ANSWERS} didn't get the same abstracts")
+    check_answers(results, [final.HOSTED_ANSWERS])
+    final.hosted_text(results)  # the same settings, and the comparison is of these two runs
     if not same([compare_answers(*runs)], _json(results, final.ANSWER_COMPARISON)):
         raise ValueError(f"{final.ANSWER_COMPARISON} doesn't match its answer runs")
 

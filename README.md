@@ -13,7 +13,7 @@ It compares BM25, dense search, Qdrant hybrid search, hybrid search with cross-e
 and query rewriting. It reports retrieval metrics, paired significance tests, the latency of each
 stage and the quality of the answers. The search results come from two machines: a laptop with
 an RTX 5060 and a Mac mini with an M4. Each table covers only one of them. The answers come from
-the Mac mini, and for comparison from a larger model through a hosted API.
+the Mac mini, and for comparison from a hosted model through an API.
 
 **Results page:** https://arjun-sivasankar.github.io/clinical-rag-eval/ (charts and tables,
 rebuilt from `results/` on every change).
@@ -331,9 +331,9 @@ Pipeline: `hybrid_dbsf+rerank_parent` (ncbi/MedCPT-Cross-Encoder), top 3 abstrac
 |---|---|---|---|---|---|---|---|
 | 1,000 | 0.400 | 0.350 | 0.552 / 0.237 | 0.969 | 0.591 | 34 | 6.6 / 9.5 |
 
-### A larger hosted model on the same abstracts
+### A hosted model on the same abstracts
 
-Both models got the same 1,000 questions, the same three abstracts for each (`hybrid_dbsf+rerank_parent`, from the saved search) and the same prompt.
+Both models got the same 1,000 questions, the same top 3 abstracts for each (`hybrid_dbsf+rerank_parent`, from the saved search) and the same prompt.
 
 | Generator | Where it ran | Reasoning | Reply limit | Accuracy | Macro-F1 | Says maybe | Cites the gold abstract | No label found | Generation p50 / p95 (s) |
 |---|---|---|---|---|---|---|---|---|---|
@@ -401,12 +401,12 @@ For each question, a judge read the question and the article's own conclusion, a
   out here to tune them on. Why the model says "maybe" so often isn't tested either.
 - Per-question answers and settings are in `results/m3_generate_rerank.*`. Only the generation
   is timed there. The search and reranking times are in `results/m3_retrieval_mac.json`.
-- **A larger hosted model answers much better from the same abstracts.** DeepSeek V4.1 Flash
+- **A hosted model answers much better from the same abstracts.** DeepSeek V4.1 Flash
   through the OpenCode Go API (reasoning on, replies of up to 2,048 tokens) gets accuracy 0.623
   and macro-F1 0.573 on the same 1,000 questions, against 0.400 and 0.350 for Qwen3-1.7B. It also
   beats always saying "yes" (0.552). The difference is far too large to be chance (exact McNemar
-  p = 2e-32). Because the abstracts are the same, the answer model limits these answers more than
-  the search does. DeepSeek still says "maybe" 350 times, and the experts said yes or no for 291
+  p = 2e-32). With the same abstracts, another model scores 22 points higher, so the search isn't
+  what holds Qwen3-1.7B back. DeepSeek still says "maybe" 350 times, and the experts said yes or no for 291
   of those. It cites the right abstract in 951 answers, against 591 for Qwen3-1.7B.
 - Three things change together, so the run doesn't say which one matters: the model, its
   reasoning, and the reply limit. No hosted reply was cut off (the longest used 1,769 tokens).

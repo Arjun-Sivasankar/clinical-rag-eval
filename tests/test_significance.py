@@ -161,3 +161,13 @@ def test_answer_runs_must_cover_the_same_questions(tmp_path):
     for new in (other, fewer):
         with pytest.raises(ValueError, match="same questions"):
             compare_answers(base, new)
+
+
+def test_an_answer_run_with_a_repeated_question_is_refused(tmp_path):
+    from clinical_rag.significance import compare_answers
+
+    base = _answers(tmp_path / "base.jsonl", ["yes", "no"], ["yes", "no"])
+    twice = tmp_path / "twice.jsonl"
+    twice.write_text(base.read_text() + base.read_text().splitlines()[0] + "\n")
+    with pytest.raises(ValueError, match="more than once"):
+        compare_answers(base, twice)

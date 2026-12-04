@@ -878,3 +878,22 @@ def test_the_hosted_answers_need_the_same_abstracts_and_prompt(tmp_path):
         final.hosted_text(root / "results")
     path.unlink()  # before the hosted run, there's no section
     assert final.hosted_text(root / "results") == ""
+
+
+def test_the_hosted_answers_need_the_same_abstracts_per_question(tmp_path):
+    from clinical_rag.verify import check_hosted_answers
+
+    root = _copy(tmp_path)
+    path = root / "results" / f"{final.HOSTED_ANSWERS}.jsonl"
+    _edit_rows(path, lambda rows: rows[0].update(contexts=["1", "2", "3"]))
+    with pytest.raises(ValueError, match="same abstracts"):
+        check_hosted_answers(root / "results")
+
+
+def test_a_comparison_without_its_hosted_run_is_refused(tmp_path):
+    from clinical_rag.verify import check_hosted_answers
+
+    root = _copy(tmp_path)
+    (root / "results" / f"{final.HOSTED_ANSWERS}.json").unlink()
+    with pytest.raises(ValueError, match="has no"):
+        check_hosted_answers(root / "results")
