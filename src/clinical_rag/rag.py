@@ -60,8 +60,9 @@ def answer(
         "cited": cited_pmids(c.text),
         "completion_tokens": c.completion_tokens,
     }
-    if c.allowance is not None:  # a hosted API's call: its tokens and cost are saved
-        out["usage"] = c.usage()
+    # a capped (hosted) call saves its tokens and cost, even when the cost is missing
+    if llm.max_allowance is not None and (usage := c.usage()):
+        out["usage"] = usage
     return out, c.latency_ms
 
 

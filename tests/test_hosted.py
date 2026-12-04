@@ -390,3 +390,21 @@ def test_a_local_answer_run_keeps_its_settings_and_warm_up(project, monkeypatch)
     assert "provider" not in saved["meta"] and "usage" not in saved["summary"]
     rows = [json.loads(line) for line in (project / "loc.jsonl").read_text().splitlines()]
     assert not any("usage" in r for r in rows)  # rows like the saved local runs
+
+
+def test_a_hosted_answer_without_a_cost_keeps_its_tokens_and_stops_the_run(project, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("CRAG_LLM_API_KEY", KEY)
+    reply = opencode_reply()
+    del reply["usage"]["opencode"]  # the API didn't say what the call cost
+    real = LLMClient
+    monkeypatch.setattr(
+        generate,
+        "LLMClient",
+        lambda *a, **k: real(
+            *a, **k, transport=httpx.MockTransport(lambda r: httpx.Response(200, json=reply))
+        ),
+    )
+    with pytest.raises(SystemExit, match=f"didn't report.*1 of {len(QIDS)} rows saved"):
+        main([*GENERATE, "--max-allowance", "1", "--name", "gen_api"])
+    rows = [json.loads(line) for line in (project / "gen_api.jsonl").read_text().splitlines()]
+    assert rows[0]["usage"] == {"input": 40, "output": 30, "reasoning": 25}
