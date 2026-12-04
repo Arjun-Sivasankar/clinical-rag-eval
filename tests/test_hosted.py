@@ -217,3 +217,42 @@ def test_no_key_is_in_the_committed_results_or_docs():
         if path.is_file() and path.suffix in {".md", ".json", ".jsonl", ".svg", ".txt", ".csv"}:
             match = LEAK.search(path.read_text(encoding="utf-8", errors="replace"))
             assert match is None, f"{path}: something like a key"
+
+
+REWRITE = ["rewrite", "--provider", "opencode-go", "--model", "m", "--max-tokens", "900"]
+
+
+def test_a_hosted_rewrite_run_saves_use_and_makes_no_warm_up_call(project, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("CRAG_LLM_API_KEY", KEY)
+    seen = _hosted(monkeypatch)
+    main([*REWRITE, "--max-allowance", "100", "--name", "rw_api"])
+    assert len(seen) == len(QIDS)  # one call per question, no unsaved warm-up call
+    body = json.loads(seen[0].content)
+    assert body["max_tokens"] == 900 and "stop" not in body and "chat_template_kwargs" not in body
+    saved = json.loads((project / "rw_api.json").read_text())
+    assert saved["meta"]["provider"] == "opencode-go"
+    assert "hardware and precision unknown" in saved["meta"]["generator_hardware"]
+    assert saved["summary"]["usage"]["calls"] == len(QIDS)
+    rows = [json.loads(line) for line in (project / "rw_api.jsonl").read_text().splitlines()]
+    assert all(r["usage"]["allowance"] == 0.001 for r in rows)
+    for path in project.iterdir():
+        if path.is_file() and not path.name.startswith("._"):
+            assert KEY not in path.read_text(), path
+
+
+def test_a_hosted_rewrite_run_stops_at_its_cap(project, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("CRAG_LLM_API_KEY", KEY)
+    seen = _hosted(monkeypatch, allowance=0.5)
+    with pytest.raises(SystemExit, match="spending cap reached.*2 of"):
+        main([*REWRITE, "--max-allowance", "0.9", "--name", "rw_api"])
+    assert len(seen) == 2 and not (project / "rw_api.json").exists()
+    with pytest.raises(SystemExit, match="needs a spending cap"):
+        main([*REWRITE, "--name", "rw_api2"])
+
+
+def test_a_local_rewrite_run_still_needs_its_server_details(project, monkeypatch):  # noqa: F811
+    with pytest.raises(SystemExit, match="give --base-url"):
+        main(["rewrite", "--model", "m", "--model-revision", "r", "--name", "x"])
+    local = ["rewrite", "--base-url", "http://test/v1", "--model", "m", "--backend", "b"]
+    with pytest.raises(SystemExit, match="needs --model-revision"):
+        main([*local, "--generator-hardware", "h", "--name", "x"])
