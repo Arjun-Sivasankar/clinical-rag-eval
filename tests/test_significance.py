@@ -174,16 +174,21 @@ def test_an_answer_run_with_a_repeated_question_is_refused(tmp_path):
 
 
 def test_several_answer_runs_are_holm_adjusted_together(tmp_path):
-    from clinical_rag.significance import compare_answer_runs, compare_answers, holm
+    from clinical_rag.significance import compare_answer_runs, compare_answers
 
-    gold = ["yes", "no", "maybe", "yes", "no", "yes"]
-    base = _answers(tmp_path / "base.jsonl", ["yes", "yes", None, "maybe", "no", "no"], gold)
+    gold = ["yes"] * 8
+    base = _answers(tmp_path / "base.jsonl", ["no"] * 8, gold)
+    # each run is right on k questions the base gets wrong, and on nothing else: p = 2 * 0.5**k
     news = [
-        _answers(tmp_path / "a.jsonl", ["yes", "no", "maybe", "yes", "maybe", "no"], gold),
-        _answers(tmp_path / "b.jsonl", ["no", "no", "no", "no", "no", "no"], gold),
+        _answers(tmp_path / f"{k}.jsonl", ["yes"] * k + ["no"] * (8 - k), gold) for k in (6, 8, 5)
     ]
     out = compare_answer_runs(base, news)
     alone = [compare_answers(base, new) for new in news]
-    expected = holm([r["mcnemar_accuracy"]["p_value"] for r in alone])
-    assert [r["mcnemar_accuracy"].pop("p_holm") for r in out] == pytest.approx(expected)
+    assert [r["mcnemar_accuracy"]["p_value"] for r in alone] == pytest.approx(
+        [1 / 32, 1 / 128, 1 / 16]
+    )
+    # Holm: 3 * 1/128, then max(that, 2 * 1/32), then max(that, 1/16); Bonferroni would differ
+    assert [r["mcnemar_accuracy"].pop("p_holm") for r in out] == pytest.approx(
+        [1 / 16, 3 / 128, 1 / 16]
+    )
     assert out == alone  # apart from the adjusted p, each comparison is the same as alone

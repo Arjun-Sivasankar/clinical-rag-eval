@@ -44,7 +44,7 @@ Going from the local model to `deepseek-v4.1-flash` changes accuracy by +22.3 po
 
 ### Every pipeline with the hosted model
 
-`deepseek-v4.1-flash` (hosted API (OpenCode Go); hardware and precision unknown) answered all 1,000 questions for each pipeline, from the top 3 abstracts its search saved, with the same prompt. Recall@1 is the search's own score (Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32). Each pipeline is compared with hybrid + reranking on the same questions: the difference in accuracy with a paired bootstrap 95% interval, and an exact McNemar test, Holm-adjusted across the four comparisons.
+`deepseek-v4.1-flash` (hosted API (OpenCode Go); hardware and precision unknown) answered all 1,000 questions for each pipeline, from the top 3 abstracts its search saved, with the same prompt. Recall@1 is the search's own score (Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32). Each pipeline is compared with hybrid + reranking on the same questions: the difference in accuracy with a paired bootstrap 95% interval, and an exact McNemar test, Holm-adjusted across the 4 comparisons (the intervals aren't adjusted).
 
 | Pipeline | Recall@1 (search) | Gold abstract in the context | Accuracy | Macro-F1 | Cites the gold abstract | No label found | Accuracy vs hybrid + reranking, points (95% interval) | McNemar p (Holm) |
 |---|---|---|---|---|---|---|---|---|
@@ -54,7 +54,7 @@ Going from the local model to `deepseek-v4.1-flash` changes accuracy by +22.3 po
 | Hybrid + MedCPT reranking | 0.891 | 0.969 | 0.623 | 0.573 | 0.951 | 0 | (baseline) | - |
 | Hybrid + reranking + query rewriting | 0.866 | 0.949 | 0.634 | 0.573 | 0.940 | 0 | +1.1 (-1.0 to +3.2) | 1.000 |
 
-The rewriting row searched with the queries of `m3_rewrites_qwen3-1.7b-bf16`. The five runs used $1.67 at the provider's list price, and $1.00 of the plan's allowance. Some of them ran at the same time, and two were continued after the API's rate limit stopped them, so their times aren't shown.
+The rewriting row searched with the queries of `m3_rewrites_qwen3-1.7b-bf16`. The 5 runs used $1.67 at the provider's list price, and $1.00 of the plan's allowance. Their times aren't shown.
 
 ### Final ablation with RAGAS
 

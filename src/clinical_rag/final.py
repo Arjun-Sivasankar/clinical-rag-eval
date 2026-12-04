@@ -426,7 +426,7 @@ def hosted_pipelines_text(results_dir: Path) -> str:
             raise ValueError(f"{name} answered for {meta['system']}, not {system}")
         if meta.get("retrieval_sha256") != retrieval["meta"]["runs_sha256"][system]:
             raise ValueError(f"{name} didn't use the {system} rows of {RETRIEVAL}")
-        _same(name, meta, base, retrieval["meta"], ("queries_sha256", "docs_sha256"))
+        _same(name, meta, RETRIEVAL, retrieval["meta"], ("queries_sha256", "docs_sha256"))
         _same(name, meta, base, first, (*GENERATOR, "provider"))
     comparisons = _load(results_dir, HOSTED_PIPELINES)
     others = [name for name in names if name != base]
@@ -451,20 +451,21 @@ def hosted_pipelines_text(results_dir: Path) -> str:
         )
     allowance = sum(runs[n]["summary"]["usage"]["allowance"] for n in names)
     list_cost = sum(runs[n]["summary"]["usage"]["list_cost"] for n in names)
-    rewrites = runs[names[-1]]["meta"].get("rewrites") or {}
+    rewrites = retrieval["meta"].get("rewrites")
+    if not rewrites or runs[names[-1]]["meta"].get("rewrites") != rewrites:
+        raise ValueError(f"{names[-1]} doesn't name the rewrites {RETRIEVAL} searched with")
     return (
         f"`{first['model']}` ({first['generator_hardware']}) answered all "
         f"{runs[base]['summary']['n']:,} questions for each pipeline, from the top "
         f"{first['top_k']} abstracts its search saved, with the same prompt. Recall@1 is the "
         f"search's own score ({describe(retrieval['meta'])}). Each pipeline is compared with "
         "hybrid + reranking on the same questions: the difference in accuracy with a paired "
-        "bootstrap 95% interval, and an exact McNemar test, Holm-adjusted across the four "
-        "comparisons.\n\n"
+        "bootstrap 95% interval, and an exact McNemar test, Holm-adjusted across the "
+        f"{len(comparisons)} comparisons (the intervals aren't adjusted).\n\n"
         + "\n".join(lines)
-        + f"\n\nThe rewriting row searched with the queries of `{rewrites.get('run', '?')}`. The "
-        f"five runs used ${list_cost:.2f} at the provider's list price, and ${allowance:.2f} of "
-        "the plan's allowance. Some of them ran at the same time, and two were continued after the "
-        "API's rate limit stopped them, so their times aren't shown.\n"
+        + f"\n\nThe rewriting row searched with the queries of `{rewrites['run']}`. The "
+        f"{len(names)} runs used ${list_cost:.2f} at the provider's list price, and "
+        f"${allowance:.2f} of the plan's allowance. Their times aren't shown.\n"
     )
 
 

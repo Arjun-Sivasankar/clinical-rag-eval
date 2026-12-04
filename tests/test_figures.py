@@ -921,13 +921,16 @@ def test_every_hosted_pipeline_and_its_comparison_are_checked(tmp_path):
         ("retrieval_sha256", "0" * 64, "didn't use the bm25 rows"),
         ("top_k", 5, "differ in top_k"),
         ("provider", "elsewhere", "differ in provider"),
+        ("queries_sha256", "0", f"and {final.RETRIEVAL} differ in queries_sha256"),
+        ("docs_sha256", "0", f"and {final.RETRIEVAL} differ in docs_sha256"),
+        ("rewrites", None, "doesn't name the rewrites"),
     ],
 )
 def test_each_hosted_pipeline_run_needs_its_own_search_and_the_same_settings(
     tmp_path, key, value, error
 ):
     root = _copy(tmp_path)
-    name = final.HOSTED_ROWS[0][2]
+    name = final.HOSTED_ROWS[-1 if key == "rewrites" else 0][2]
     _edit_json(root / "results" / f"{name}.json", _set("meta", key, value=value))
     with pytest.raises(ValueError, match=error):
         final.hosted_pipelines_text(root / "results")
