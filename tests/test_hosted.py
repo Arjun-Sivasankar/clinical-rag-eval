@@ -310,3 +310,83 @@ def test_a_local_rewrite_run_still_needs_its_server_details(project, monkeypatch
     local = ["rewrite", "--base-url", "http://test/v1", "--model", "m", "--backend", "b"]
     with pytest.raises(SystemExit, match="needs --model-revision"):
         main([*local, "--generator-hardware", "h", "--name", "x"])
+
+
+GENERATE = ["generate", "--provider", "opencode-go", "--model", "m", "--max-tokens", "800"]
+GENERATE += ["--retrieval-run", "ret", "--system", "bm25", "--top-k", "2"]
+
+
+def test_a_hosted_answer_run_saves_use_and_makes_no_warm_up_call(project, monkeypatch):  # noqa: F811
+    from clinical_rag.verify import check_answers
+
+    monkeypatch.setenv("CRAG_LLM_API_KEY", KEY)
+    seen = _hosted(monkeypatch)
+    main([*GENERATE, "--max-allowance", "100", "--name", "gen_api"])
+    assert len(seen) == len(QIDS)  # one call per question, no unsaved warm-up call
+    body = json.loads(seen[0].content)
+    assert body["max_tokens"] == 800 and "stop" not in body and "chat_template_kwargs" not in body
+    saved = json.loads((project / "gen_api.json").read_text())
+    meta, summary = saved["meta"], saved["summary"]
+    assert meta["provider"] == "opencode-go" and meta["stop"] == []
+    assert "hardware and precision unknown" in meta["generator_hardware"]
+    assert summary["n"] == len(QIDS) and summary["accuracy"] == 1.0
+    assert summary["usage"] == {
+        "calls": len(QIDS),
+        "input": 40 * len(QIDS),
+        "output": 30 * len(QIDS),
+        "reasoning": 25 * len(QIDS),
+        "allowance": round(0.001 * len(QIDS), 6),
+        "list_cost": round(0.002 * len(QIDS), 6),
+    }
+    check_answers(project, ["gen_api"])  # the saved use adds up from the rows
+    for path in project.iterdir():
+        if path.is_file() and not path.name.startswith("._"):
+            assert KEY not in path.read_text(), path
+
+
+def test_a_hosted_answer_run_stops_at_its_cap_and_resumes(project, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("CRAG_LLM_API_KEY", KEY)
+    seen = _hosted(monkeypatch, allowance=0.5)
+    with pytest.raises(SystemExit, match=f"spending cap reached.*2 of {len(QIDS)} rows saved"):
+        main([*GENERATE, "--max-allowance", "0.9", "--name", "gen_api"])
+    assert len(seen) == 2 and not (project / "gen_api.json").exists()
+    with pytest.raises(SystemExit, match="spending cap"):  # the cap counts the saved rows too
+        main([*GENERATE, "--max-allowance", "0.9", "--name", "gen_api"])
+    assert len(seen) == 2
+    main([*GENERATE, "--max-allowance", "100", "--name", "gen_api"])
+    assert len(seen) == len(QIDS)
+    assert json.loads((project / "gen_api.json").read_text())["summary"]["n"] == len(QIDS)
+
+
+def test_a_hosted_answer_run_checks_its_settings_before_any_call(project, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("CRAG_LLM_API_KEY", KEY)
+    seen = _hosted(monkeypatch)
+    live = ["generate", "--provider", "opencode-go", "--model", "m", "--max-allowance", "1"]
+    with pytest.raises(SystemExit, match="can't rewrite live"):
+        main([*live, "--rewrite", "--name", "x"])
+    with pytest.raises(SystemExit, match="needs a spending cap"):
+        main([*GENERATE, "--name", "x"])
+    with pytest.raises(SystemExit, match="--provider sets"):
+        main([*GENERATE, "--backend", "b", "--max-allowance", "1", "--name", "x"])
+    monkeypatch.delenv("CRAG_LLM_API_KEY")
+    with pytest.raises(SystemExit, match="set CRAG_LLM_API_KEY"):
+        main([*GENERATE, "--max-allowance", "1", "--name", "x"])
+    assert not seen and not (project / "x.config.json").exists()
+
+
+def test_a_local_answer_run_keeps_its_settings_and_warm_up(project, monkeypatch):  # noqa: F811
+    seen = []
+    monkeypatch.setattr(
+        generate, "LLMClient", lambda *a: fake_llm(lambda body: "Answer: yes", seen)
+    )
+    local = ["generate", "--base-url", "http://test/v1", "--model", "m", "--backend", "b"]
+    local += ["--retrieval-run", "ret", "--system", "bm25", "--generator-hardware", "h"]
+    with pytest.raises(SystemExit, match="needs --model-revision"):
+        main([*local, "--name", "loc"])
+    main([*local, "--model-revision", "r", "--name", "loc"])
+    assert len(seen) == len(QIDS) + 1  # one unsaved warm-up call
+    assert "stop" in seen[0] and "chat_template_kwargs" in seen[0]
+    saved = json.loads((project / "loc.json").read_text())
+    assert "provider" not in saved["meta"] and "usage" not in saved["summary"]
+    rows = [json.loads(line) for line in (project / "loc.jsonl").read_text().splitlines()]
+    assert not any("usage" in r for r in rows)  # rows like the saved local runs

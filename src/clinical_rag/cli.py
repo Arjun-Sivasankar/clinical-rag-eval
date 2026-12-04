@@ -312,8 +312,13 @@ def _llm_client(args, setup: dict, done: dict):
         timeout=300.0,  # reasoning models can take minutes
         retries=1,  # a timed-out call may still be billed, and isn't counted
         max_allowance=args.max_allowance,
-        spent=sum(r.get("usage", {}).get("allowance", 0.0) for r in done.values()),
+        spent=_spent(done),
     )
+
+
+def _spent(done: dict) -> float:
+    """What the saved rows of a resumed hosted run already used (USD of allowance)."""
+    return sum(r.get("usage", {}).get("allowance", 0.0) for r in done.values())
 
 
 def cmd_rewrite(args) -> None:
@@ -501,53 +506,74 @@ def cmd_generate(args) -> None:
 
     from tqdm import tqdm
 
-    from .generate import STOP, LLMClient, answer_messages
+    from .generate import STOP, BudgetExceeded, answer_messages
     from .rag import open_run, summarise
 
     if args.retrieval_run and args.rewrite:
         raise SystemExit("--rewrite needs live retrieval; use a saved @rewrite system instead")
+    if args.provider and args.rewrite:
+        # live rewriting has a fixed 64-token reply limit, too short for a reasoning model
+        raise SystemExit("a hosted run can't rewrite live; use a saved @rewrite system instead")
     if args.system.endswith("@rewrite") and not args.retrieval_run:
         raise SystemExit("an @rewrite system needs --retrieval-run; live, use --rewrite")
     if not 1 <= args.top_k <= 10:
         raise SystemExit("--top-k must be between 1 and 10")
     s = get_settings()
+    setup = _llm_setup(args, args.generator_hardware, "--generator-hardware")
+    hosted = setup["hosted"]
+    if not hosted and not args.model_revision:
+        raise SystemExit("a local run needs --model-revision: the model commit the server loaded")
     queries = pd.read_parquet(s.data_dir / "queries.parquet")
     if args.limit_queries:
         queries = queries.head(args.limit_queries)
     rows_path = s.results_dir / f"{args.name}.jsonl"
-    with LLMClient(args.base_url, args.model) as llm:
+    stopped = None
+    with _llm_client(args, setup, {}) as llm:
         answers = _saved_answers if args.retrieval_run else _live_answers
         answer_row, retrieval_settings, details = answers(args, s, llm)
         # Part of the resume check, so a run never mixes rows (or latencies) from two set-ups.
         run_config = {
             "model": args.model,
             "model_revision": args.model_revision,
-            "backend": args.backend,
-            "generator_hardware": args.generator_hardware,
+            "backend": setup["backend"],
+            "generator_hardware": setup["hardware"],
             "system": args.system,
             "top_k": args.top_k,
             "max_tokens": args.max_tokens,
-            "stop": list(STOP),
+            "stop": [] if hosted else list(STOP),
             "prompt_sha256": _prompt_sha256(answer_messages("Q", [("1", "A"), ("2", "B")])),
             **_input_hashes(s),
             **retrieval_settings,
         }
+        if hosted:
+            run_config |= {"provider": args.provider, "base_url": setup["base_url"]}
         done = open_run(rows_path, run_config)
+        llm.spent = _spent(done)  # the cap covers the whole run, resumed or not
         with open(rows_path, "a", encoding="utf-8", newline="\n") as f:
             todo = [row for row in queries.itertuples(index=False) if row.qid not in done]
-            for row in todo[:1]:  # warm-up, not saved: the first call after a start is slower
+            # warm-up, not saved: the first call after a local server starts is slower. A
+            # hosted API gets none, because it would be paid for and not counted.
+            for row in todo[: 0 if hosted else 1]:
                 answer_row(row)
             for row in tqdm(todo, desc=args.name):
+                try:
+                    answered = answer_row(row)
+                except BudgetExceeded as e:
+                    stopped = str(e)
+                    break
                 out = {
                     "qid": row.qid,
                     "gold_pmid": row.gold_pmid,
                     "gold_label": row.final_decision,
-                    **answer_row(row),
+                    **answered,
                 }
                 f.write(json.dumps(out) + "\n")
                 f.flush()
                 done[row.qid] = out
     rows = [done[q] for q in queries["qid"] if q in done]
+    if stopped:
+        # no summary for part of a run: the command with a higher cap continues it
+        raise SystemExit(f"{args.name}: {stopped}; {len(rows)} of {len(queries)} rows saved")
     summary = summarise(rows)
     meta = {
         **run_config,
@@ -849,12 +875,17 @@ def main(argv: list[str] | None = None) -> None:
     pe.set_defaults(fn=cmd_eval_retrieval)
 
     pg = sub.add_parser("generate", help="answer questions with the RAG pipeline (resumable)")
-    pg.add_argument("--base-url", required=True, help="OpenAI-compatible API, e.g. .../v1")
-    pg.add_argument("--model", required=True, help="model name as the server knows it")
-    pg.add_argument("--model-revision", required=True, help="model commit the server loaded")
-    pg.add_argument("--backend", required=True, help="serving stack, e.g. 'vllm 0.x' or 'mlx-lm'")
+    pg.add_argument("--provider", choices=sorted(PROVIDERS), help="a hosted API instead")
     pg.add_argument(
-        "--generator-hardware", required=True, help="where the model runs, e.g. 'Mac mini M4'"
+        "--max-allowance", type=float, help="stop once the run has used this much (USD)"
+    )
+    pg.add_argument("--base-url", help="OpenAI-compatible API, e.g. .../v1 (or a --provider)")
+    pg.add_argument("--model", required=True, help="model name as the server knows it")
+    pg.add_argument("--model-revision", default="", help="model commit the server loaded")
+    pg.add_argument("--backend", help="serving stack, e.g. 'vllm 0.x' (not with --provider)")
+    pg.add_argument(
+        "--generator-hardware",
+        help="where the model runs, e.g. 'Mac mini M4' (not with --provider)",
     )
     pg.add_argument("--system", default="hybrid_dbsf+rerank_parent")
     pg.add_argument("--reranker", default="ncbi/MedCPT-Cross-Encoder")
@@ -865,7 +896,7 @@ def main(argv: list[str] | None = None) -> None:
         help="use the abstracts saved by this eval-retrieval run for --system (no Qdrant needed)",
     )
     pg.add_argument("--rewrite", action="store_true", help="rewrite the query before retrieval")
-    pg.add_argument("--max-tokens", type=int, default=256)
+    pg.add_argument("--max-tokens", type=int, default=256, help="reply limit, with reasoning")
     pg.add_argument("--limit-queries", type=int, default=0)
     pg.add_argument("--name", required=True, help="results/<name>.jsonl and .json")
     pg.set_defaults(fn=cmd_generate)
