@@ -20,7 +20,9 @@ rebuilt from `results/` on every change).
 
 **Status:** retrieval (M1), reranking (M2), the model server, the query-rewriting comparison, the
 answers to all 1,000 questions and the API in Docker are done. So are the RAGAS scores, for 30
-questions per pipeline. The validated LLM judge and a recorded Langfuse trace come next. The demo
+questions per pipeline. The LLM judge has been checked against the experts' labels with a small
+local model, and it isn't good enough to use (see [Answer quality](#answer-quality-m3)). A recorded
+Langfuse trace comes next. The demo
 (`space/`) works locally, but isn't published. See the
 [milestones](https://github.com/Arjun-Sivasankar/clinical-rag-eval/milestones).
 
@@ -340,6 +342,22 @@ Pipeline: `hybrid_dbsf+rerank_parent` (ncbi/MedCPT-Cross-Encoder), top 3 abstrac
 Recall@5, nDCG@10 and the retrieval p95 cover 1,000 questions (Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32). The p95 doesn't include generating the answer. For the last row, it includes the rewriting time, which was measured separately and then added.
 
 The RAGAS scores cover the first 30 questions in dataset order, the same ones in every row. Answers come from `mlx-community/Qwen3-1.7B-bf16` (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX bf16), with the top 3 abstracts. RAGAS 0.4.4; evaluator `mlx-community/Qwen3-4B-4bit` (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX 4-bit); embeddings `BAAI/bge-small-en-v1.5`. The evaluator hasn't been checked against experts. Every answer could be scored on all three. With 30 questions, small differences can be chance.
+
+### Checking the LLM judge against the experts
+
+Judge: `mlx-community/Qwen3-4B-4bit` (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX 4-bit). For each of 1,000 questions, it read the question and the article's own conclusion, and said whether that conclusion answers yes, no or maybe. This checks the judge, not the pipeline's answers.
+
+| Questions | Agrees with the experts | Cohen's kappa | Says maybe | p50 / p95 (ms) |
+|---|---|---|---|---|
+| 1,000 | 0.323 | 0.162 | 760 | 404 / 496 |
+
+| Experts' label | Judge: yes | Judge: no | Judge: maybe | No label found |
+|---|---|---|---|---|
+| yes | 116 | 2 | 434 | 0 |
+| no | 5 | 107 | 226 | 0 |
+| maybe | 7 | 3 | 100 | 0 |
+
+The judge says maybe 760 times, and the experts 110 times. When it says yes or no (240 times), it agrees with the experts 223 times. Cohen's kappa is agreement beyond chance: 0 is chance, and 1 is full agreement.
 <!-- answers:end -->
 
 </details>
@@ -369,8 +387,18 @@ The RAGAS scores cover the first 30 questions in dataset order, the same ones in
   seeds (`results/m3_ragas_bootstrap_seeds.json`). The intervals aren't adjusted for making 12
   comparisons, so this isn't enough to name a winner. Better retrieval scores (over all 1,000 questions) didn't
   clearly mean better RAGAS scores (over 30). All 12 are in `results/m3_ragas_significance.json`.
+- **This LLM judge (Qwen3-4B, 4-bit, one prompt) isn't reliable enough to use.** It answers
+  "maybe" for most questions, even though it reads the article's own conclusion. So on accuracy it
+  agrees with the experts far less often than always saying "yes" would, although its kappa is
+  above the 0 that always saying "yes" gets. When it does say yes or no, it's usually right. The
+  answer model has the same habit. None of the possible causes is tested: the wording about
+  "maybe" in the prompt, the small 4-bit model, thinking being turned off, or the limit of 32
+  tokens for a reply. The prompt wasn't changed after seeing this result, because there are no
+  held-out questions to tune it on. So the pipeline's answers are still scored by reading their
+  `Answer:` line, not by the judge. A larger judge (8B, in `notebooks/`) hasn't been run.
 - The RAGAS evaluator is a 4B model, quantized to 4 bits, that hasn't been checked against
-  experts. The scores depend on it and on the RAGAS version, so compare them only within this
+  experts. The same model, used as the yes/no/maybe judge, agreed poorly with the experts (see
+  above), so treat the RAGAS scores with extra care. The scores depend on it and on the RAGAS version, so compare them only within this
   table. The number of questions (30) came from a timing sample (`results/m3_ragas_timing.json`),
   not from the scores. They're the first 30 in dataset order. Per-answer scores are in `results/m3_ragas_*.jsonl`.
 
@@ -475,7 +503,8 @@ python -m clinical_rag.cli generate --base-url http://127.0.0.1:8081/v1 \
   --retrieval-run m3_retrieval_mac --system bm25 --limit-queries 30 --name m3_generate_bm25
 ```
 
-Then stop the server, start it again with the evaluator, and score the answers:
+Then stop the server, start it again with the evaluator, and score the answers. The judge check
+uses the same model. Restart the server before it:
 
 ```bash
 # terminal 1
@@ -487,6 +516,10 @@ CRAG_DEVICE=mps python -m clinical_rag.cli ragas --base-url http://127.0.0.1:808
   --model mlx-community/Qwen3-4B-4bit --model-revision 4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25 \
   --backend "mlx-lm 0.32.2, mlx 0.32.5" --evaluator-hardware "Mac mini M4 16 GB, MLX 4-bit" \
   --workers 1 --batch 5 --generations m3_generate_bm25 --limit 30 --name m3_ragas_bm25
+python -m clinical_rag.cli judge-validate --base-url http://127.0.0.1:8081/v1 \
+  --model mlx-community/Qwen3-4B-4bit --model-revision 4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25 \
+  --backend "mlx-lm 0.32.2, mlx 0.32.5" --judge-hardware "Mac mini M4 16 GB, MLX 4-bit" \
+  --name m3_judge_validate_qwen3-4b-4bit      # start a fresh server for this too
 ```
 
 | Row | `--system` | Answers (`--name`) | Scores (`--name`) |

@@ -44,3 +44,19 @@ Pipeline: `hybrid_dbsf+rerank_parent` (ncbi/MedCPT-Cross-Encoder), top 3 abstrac
 Recall@5, nDCG@10 and the retrieval p95 cover 1,000 questions (Apple M4 (16 GB), macOS-26.3.1-arm64-arm-64bit; device mps, fp32). The p95 doesn't include generating the answer. For the last row, it includes the rewriting time, which was measured separately and then added.
 
 The RAGAS scores cover the first 30 questions in dataset order, the same ones in every row. Answers come from `mlx-community/Qwen3-1.7B-bf16` (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX bf16), with the top 3 abstracts. RAGAS 0.4.4; evaluator `mlx-community/Qwen3-4B-4bit` (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX 4-bit); embeddings `BAAI/bge-small-en-v1.5`. The evaluator hasn't been checked against experts. Every answer could be scored on all three. With 30 questions, small differences can be chance.
+
+### Checking the LLM judge against the experts
+
+Judge: `mlx-community/Qwen3-4B-4bit` (mlx-lm 0.32.2, mlx 0.32.5; Mac mini M4 16 GB, MLX 4-bit). For each of 1,000 questions, it read the question and the article's own conclusion, and said whether that conclusion answers yes, no or maybe. This checks the judge, not the pipeline's answers.
+
+| Questions | Agrees with the experts | Cohen's kappa | Says maybe | p50 / p95 (ms) |
+|---|---|---|---|---|
+| 1,000 | 0.323 | 0.162 | 760 | 404 / 496 |
+
+| Experts' label | Judge: yes | Judge: no | Judge: maybe | No label found |
+|---|---|---|---|---|
+| yes | 116 | 2 | 434 | 0 |
+| no | 5 | 107 | 226 | 0 |
+| maybe | 7 | 3 | 100 | 0 |
+
+The judge says maybe 760 times, and the experts 110 times. When it says yes or no (240 times), it agrees with the experts 223 times. Cohen's kappa is agreement beyond chance: 0 is chance, and 1 is full agreement.

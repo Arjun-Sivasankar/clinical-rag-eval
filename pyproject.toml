@@ -1,7 +1,7 @@
 [project]
 name = "clinical-rag-eval"
 version = "0.1.0"
-description = "A measured biomedical RAG pipeline on PubMedQA: BM25 vs dense vs Qdrant hybrid vs reranking, with retrieval metrics, RAGAS, a validated LLM judge and per-stage latency."
+description = "A measured biomedical RAG pipeline on PubMedQA: BM25 vs dense vs Qdrant hybrid vs reranking, with retrieval metrics, RAGAS, an LLM judge checked against expert labels, and per-stage latency."
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "Arjun Sivasankar" }]

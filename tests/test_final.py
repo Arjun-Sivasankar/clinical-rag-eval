@@ -6,6 +6,7 @@ import math
 
 import pytest
 
+from clinical_rag import final
 from clinical_rag.final import GENERATOR, RAGAS_N, ROWS, SHARED, ablation, answers, build, score
 
 HW = {"chip": "Apple M4", "memory_gb": 16, "platform": "macOS"}
@@ -262,3 +263,34 @@ def test_caption_when_every_answer_was_scored(results):
     text = build(results)
     assert "Every answer could be scored on all three." in text and "(k/30)" not in text
     assert "(27/30)" not in text
+
+
+def _judge(results, **changes):
+    table = {
+        "yes": {"yes": 5, "no": 1, "maybe": 6, "none": 0},
+        "no": {"yes": 0, "no": 4, "maybe": 3, "none": 1},
+        "maybe": {"yes": 2, "no": 0, "maybe": 2, "none": 1},
+    }
+    agreement = {"n": 25, "accuracy": 0.458, "cohen_kappa": 0.25, "confusion": table}
+    agreement |= {"latency_ms": {"p50": 400.4, "p95": 510.6}} | changes
+    meta = {"model": "judge <m>", "backend": "b", "judge_hardware": "a Mac"}
+    _write(results, final.JUDGE, {"meta": meta, "agreement": agreement})
+
+
+def test_judge_check_is_reported_with_its_table(results):
+    assert "LLM judge" not in build(results)  # no run yet
+    _judge(results)
+    text = build(results)
+    assert "### Checking the LLM judge against the experts" in text
+    assert "Judge: `judge <m>` (b; a Mac). For each of 25 questions" in text
+    assert "| 25 | 0.458 | 0.250 | 11 | 400 / 511 |" in text
+    assert "| maybe | 2 | 0 | 2 | 1 |" in text
+    assert "| no | 0 | 4 | 3 | 1 |" in text
+    assert "says maybe 11 times, and the experts 5 times" in text
+    assert "says yes or no (12 times), it agrees with the experts 9 times" in text
+
+
+def test_judge_table_must_cover_every_question(results):
+    _judge(results, n=26)
+    with pytest.raises(ValueError, match="number of questions differ"):
+        build(results)

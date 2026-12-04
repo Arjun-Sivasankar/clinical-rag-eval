@@ -1,0 +1,44 @@
+{
+  "meta": {
+    "model": "mlx-community/Qwen3-4B-4bit",
+    "model_revision": "4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25",
+    "backend": "mlx-lm 0.32.2, mlx 0.32.5",
+    "stop": [
+      "<|endoftext|>"
+    ],
+    "judge_hardware": "Mac mini M4 16 GB, MLX 4-bit",
+    "input": "question + PubMedQA long_answer (reference conclusion)",
+    "finished_utc": "2026-12-04T10:11:55+00:00"
+  },
+  "agreement": {
+    "n": 1000,
+    "accuracy": 0.323,
+    "cohen_kappa": 0.16201255619590837,
+    "unparsed": 0,
+    "confusion": {
+      "yes": {
+        "yes": 116,
+        "no": 2,
+        "maybe": 434,
+        "none": 0
+      },
+      "no": {
+        "yes": 5,
+        "no": 107,
+        "maybe": 226,
+        "none": 0
+      },
+      "maybe": {
+        "yes": 7,
+        "no": 3,
+        "maybe": 100,
+        "none": 0
+      }
+    },
+    "latency_ms": {
+      "p50": 403.72420859057456,
+      "p95": 495.7159159821458
+    },
+    "special_token_replies": 0
+  }
+}
