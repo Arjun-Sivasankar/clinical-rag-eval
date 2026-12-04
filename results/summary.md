@@ -47,7 +47,7 @@ The RAGAS scores cover the first 30 questions in dataset order, the same ones in
 
 ### Checking the LLM judge against the experts
 
-For each question, a judge read the question and the article's own conclusion, and said whether that conclusion answers yes, no or maybe. This checks the judges, not the pipeline's answers. Every judge got the same prompt. Always saying "yes" would agree with the experts on 552 of 1,000 questions (0.552), with a kappa of 0.
+For each question, a judge read the question and the article's own conclusion, and said whether that conclusion answers yes, no or maybe. This checks the judges, not the pipeline's answers. Not every run saved its prompt's checksum, so these results alone don't show that the judges got the same prompt. Always saying "yes" would agree with the experts on 552 of 1,000 questions (0.552), with a kappa of 0.
 
 | Judge | Where it ran | Reasoning | Reply limit (tokens) | Questions | Agrees with the experts | Cohen's kappa | Says maybe | No label found | p50 / p95 (ms) | API cost (list price) |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -70,4 +70,4 @@ For each question, a judge read the question and the article's own conclusion, a
 | no | 9 | 299 | 28 | 2 |
 | maybe | 33 | 22 | 54 | 1 |
 
-`mlx-community/Qwen3-4B-4bit` says maybe 760 times, and the experts 110 times. When it says yes or no (240 times), it agrees with the experts 223 times. `glm-5.3` says maybe 176 times, and the experts 110 times. When it says yes or no (820 times), it agrees with the experts 736 times. 4 replies had no label, and 4 of them used the whole limit of 2,048 tokens while still reasoning. Its 1,000 calls used 154,807 input and 201,796 output tokens (196,817 of them reasoning): $1.10 at the provider's list price, and $0.33 of the OpenCode Go plan's allowance. Cohen's kappa is agreement beyond chance: 0 is chance, and 1 is full agreement.
+`mlx-community/Qwen3-4B-4bit` says maybe 760 times, and the experts 110 times. When it says yes or no (240 times), it agrees with the experts 223 times. `glm-5.3` says maybe 176 times, and the experts 110 times. When it says yes or no (820 times), it agrees with the experts 736 times. 4 replies had no label, and 4 of them used the whole limit of 2,048 tokens while still reasoning. Its 1,000 calls used 154,807 input and 201,796 output tokens (196,817 of them reasoning), as the API reported them: $1.10 at the provider's list price, and $0.33 of the plan's allowance (OpenCode Go API). Cohen's kappa is agreement beyond chance: 0 is chance, and 1 is full agreement.

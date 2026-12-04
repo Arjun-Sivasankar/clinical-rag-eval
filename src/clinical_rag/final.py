@@ -214,16 +214,20 @@ def ablation_text(table: dict) -> str:
     )
 
 
-def _cut_off(results_dir: Path, name: str, max_tokens: int | None) -> int | None:
-    """Replies with no label that used the whole reply limit, or None without the rows."""
+def _cut_off(results_dir: Path, name: str, max_tokens: int | None) -> tuple[int, int] | None:
+    """(replies with no label that used the whole reply limit, those of them that spent it
+    all on reasoning), or None without the rows."""
     path = results_dir / f"{name}.jsonl"
     if max_tokens is None or not path.exists():
         return None
     with open(path, encoding="utf-8") as f:
         rows = [json.loads(line) for line in f if line.strip()]
-    return sum(
-        r["judge"] is None and r.get("usage", {}).get("output", 0) >= max_tokens for r in rows
-    )
+    cut = [
+        r.get("usage", {})
+        for r in rows
+        if r["judge"] is None and r.get("usage", {}).get("output", 0) >= max_tokens
+    ]
+    return len(cut), sum(u.get("reasoning", 0) >= max_tokens for u in cut)
 
 
 def judge_text(results_dir: Path) -> str:
@@ -242,15 +246,15 @@ def judge_text(results_dir: Path) -> str:
         agreed = table["yes"]["yes"] + table["no"]["no"]
         experts = {gold: sum(table[gold].values()) for gold in LABELS}
         baselines.add((a["n"], experts["yes"]))
-        if "prompt_sha256" in m:  # runs before 4 Dec didn't save it
-            prompts.add(m["prompt_sha256"])
+        # runs before PR #52 didn't save the prompt's checksum
+        prompts.add(m.get("prompt_sha256"))
         usage = m.get("usage", {})
         # local runs always send enable_thinking=False; hosted ones keep the API's default
         reasoning = "off" if "provider" not in m else "on" if usage.get("reasoning") else "none"
         cost = f"${usage['list_cost']:.2f}" if "list_cost" in usage else "none (local)"
         rows.append(
             f"| `{m['model']}` | {m['backend']}; {m['judge_hardware']} | {reasoning} "
-            f"| {m.get('max_tokens', 32):,} | {a['n']:,} "  # runs before 4 Dec: fixed 32
+            f"| {m.get('max_tokens', 32):,} | {a['n']:,} "  # runs before PR #52: fixed 32
             f"| {a['accuracy']:.3f} | {a['cohen_kappa']:.3f} | {said['maybe']} "
             f"| {a.get('unparsed', 0)} "
             f"| {a['latency_ms']['p50']:.0f} / {a['latency_ms']['p95']:.0f} | {cost} |"
@@ -276,20 +280,32 @@ def judge_text(results_dir: Path) -> str:
         )
         cut = _cut_off(results_dir, name, m.get("max_tokens"))
         if a.get("unparsed") and cut is not None:
+            whole, reasoning_only = cut
             note += (
-                f" {a['unparsed']} replies had no label, and {cut} of them used the whole "
-                f"limit of {m['max_tokens']:,} tokens while still reasoning."
+                f" {a['unparsed']} replies had no label, and {whole} of them used the whole "
+                f"limit of {m['max_tokens']:,} tokens"
+                + (" while still reasoning." if whole and reasoning_only == whole else ".")
             )
-        if "allowance" in usage:
+        if {"calls", "input", "output", "list_cost", "allowance"} <= usage.keys():
             note += (
                 f" Its {usage['calls']:,} calls used {usage['input']:,} input and "
                 f"{usage['output']:,} output tokens ({usage.get('reasoning', 0):,} of them "
-                f"reasoning): ${usage['list_cost']:.2f} at the provider's list price, and "
-                f"${usage['allowance']:.2f} of the OpenCode Go plan's allowance."
+                f"reasoning), as the API reported them: ${usage['list_cost']:.2f} at the "
+                f"provider's list price, and ${usage['allowance']:.2f} of the plan's allowance "
+                f"({m['backend']})."
             )
         notes.append(note)
-    if len(prompts) > 1:
+    if len(prompts - {None}) > 1:
         raise ValueError("the judges got different prompts: the table would need to say so")
+    if None in prompts and len(names) > 1:
+        same_prompt = (
+            " Not every run saved its prompt's checksum, so these results alone don't show that"
+            " the judges got the same prompt."
+        )
+    elif len(names) > 1:
+        same_prompt = " Every judge got the same prompt, by its saved checksum."
+    else:
+        same_prompt = ""
     if len(baselines) == 1:
         ((n, yes),) = baselines
         baseline = (
@@ -301,7 +317,7 @@ def judge_text(results_dir: Path) -> str:
     return (
         "For each question, a judge read the question and the article's own conclusion, and "
         "said whether that conclusion answers yes, no or maybe. This checks the judges, not the "
-        "pipeline's answers. Every judge got the same prompt." + baseline + "\n\n"
+        "pipeline's answers." + same_prompt + baseline + "\n\n"
         "| Judge | Where it ran | Reasoning | Reply limit (tokens) | Questions "
         "| Agrees with the experts | Cohen's kappa | Says maybe | No label found "
         "| p50 / p95 (ms) | API cost (list price) |\n"

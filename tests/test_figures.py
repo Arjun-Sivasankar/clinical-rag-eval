@@ -829,7 +829,7 @@ def test_every_saved_judge_number_is_checked(tmp_path, path):
         verify(root / "results")
 
 
-@pytest.mark.parametrize("key", ["calls", "input", "reasoning", "allowance", "list_cost"])
+@pytest.mark.parametrize("key", ["calls", "input", "output", "reasoning", "allowance", "list_cost"])
 def test_a_hosted_judge_s_saved_use_is_checked(tmp_path, key):
     root = _copy(tmp_path)
     name = final.JUDGES[1]

@@ -320,10 +320,23 @@ def test_a_hosted_judge_is_reported_next_to_the_local_one(results):
     assert local < hosted  # in the order of JUDGES
     assert "| Some API; hosted API; hardware and precision unknown | on | 100 | 25 |" in text
     assert "| $0.05 |" in text
-    assert "2 replies had no label, and 1 of them used the whole limit of 100 tokens" in text
+    assert "2 replies had no label, and 1 of them used the whole limit of 100 tokens." in text
     assert "Its 25 calls used 1,000 input and 2,500 output tokens (2,000 of them reasoning)" in text
-    assert "$0.05 at the provider's list price, and $0.01 of the OpenCode Go plan's" in text
+    assert (
+        "$0.05 at the provider's list price, and $0.01 of the plan's allowance (Some API)" in text
+    )
+    assert "Not every run saved its prompt's checksum" in text
     assert text.count("Always saying") == 1
+
+
+def test_reasoning_cut_offs_and_matching_prompts_are_reported(results):
+    used_up = {"output": 100, "reasoning": 100}
+    rows = [{"judge": None, "usage": used_up}, {"judge": None, "usage": {"output": 3}}]
+    _judge(results, meta=dict(HOSTED, prompt_sha256="a"))
+    _judge(results, final.JUDGES[1], dict(HOSTED, prompt_sha256="a"), rows=rows)
+    text = build(results)
+    assert "1 of them used the whole limit of 100 tokens while still reasoning." in text
+    assert "Every judge got the same prompt, by its saved checksum." in text
 
 
 def test_judges_with_different_prompts_are_refused(results):
@@ -335,7 +348,6 @@ def test_judges_with_different_prompts_are_refused(results):
 
 def test_judges_on_different_questions_get_no_shared_baseline(results):
     _judge(results)
-    _judge(results, final.JUDGES[1], dict(HOSTED), n=24, accuracy=0.5)
     table = {
         "yes": {"yes": 5, "no": 1, "maybe": 6, "none": 0},
         "no": {"yes": 0, "no": 4, "maybe": 3, "none": 1},
