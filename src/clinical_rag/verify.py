@@ -126,7 +126,9 @@ def check_answers(results: Path, names: Iterable[str]) -> None:
             raise ValueError(f"{name}'s rows don't add up to its saved scores")
 
 
-def check_ragas(results: Path, names: Iterable[str]) -> None:
+def check_ragas(
+    results: Path, names: Iterable[str], comparison: str = RAGAS, seeds: str | None = SEEDS
+) -> None:
     """The RAGAS means, comparisons and seed checks, from the score of each answer."""
     for name in names:
         data = _json(results, name)
@@ -135,14 +137,34 @@ def check_ragas(results: Path, names: Iterable[str]) -> None:
         )
         if not same(again, {k: data["summary"].get(k) for k in again}):
             raise ValueError(f"{name}'s rows don't add up to its saved scores")
-    comparisons = _json(results, RAGAS)
+    comparisons = _json(results, comparison)
     for saved in comparisons:
         base, new = (results / f"{saved[k]}.jsonl" for k in ("base", "new"))
         if not same(compare_ragas(base, new), saved):
-            raise ValueError(f"{RAGAS}: {saved['new']} doesn't get its saved comparison")
+            raise ValueError(f"{comparison}: {saved['new']} doesn't get its saved comparison")
+    if seeds is None:
+        return
     pairs = [(results / f"{r['base']}.jsonl", results / f"{r['new']}.jsonl") for r in comparisons]
     if not same(seed_checks(pairs), _json(results, SEEDS)):
         raise ValueError(f"{SEEDS} is out of date: run `significance seeds` again")
+
+
+def check_evaluator(results: Path) -> None:
+    """The hosted evaluator's RAGAS runs: their means and comparisons from the rows, what they
+    used, and that they scored the same answers as the local evaluator."""
+    names = [name for _, _, name in final.EVALUATOR_ROWS]
+    if not all((results / f"{name}.json").exists() for name in names):
+        if (results / f"{final.EVALUATOR_COMPARISON}.json").exists():
+            raise ValueError(f"{final.EVALUATOR_COMPARISON} is missing some of its runs")
+        return
+    check_ragas(results, names, final.EVALUATOR_COMPARISON, None)
+    for name in names:
+        rows, summary = read_rows(results / f"{name}.jsonl"), _json(results, name)["summary"]
+        if any(r.get("stopped") or not r.get("usage", {}).get("calls") for r in rows):
+            raise ValueError(f"{name} has rows without their calls' use, or cut short")
+        if not same(usage_totals(rows), summary.get("usage")):
+            raise ValueError(f"{name}'s rows don't add up to its saved use")
+    final.evaluator_text(results)  # the runs belong together and scored the same answers
 
 
 def check_judge(results: Path, name: str = final.JUDGE) -> None:
@@ -201,6 +223,7 @@ def verify(results: Path) -> None:
     check_hosted_answers(results)
     check_hosted_pipelines(results)
     check_ragas(results, ragas)
+    check_evaluator(results)
     for name in final.JUDGES:
         check_judge(results, name)
     final.ablation(results)  # the runs behind each row belong together

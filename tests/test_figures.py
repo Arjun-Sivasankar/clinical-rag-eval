@@ -946,3 +946,48 @@ def test_the_hosted_pipelines_wait_for_every_run(tmp_path):
         check_hosted_pipelines(root / "results")
     (root / "results" / f"{final.HOSTED_PIPELINES}.json").unlink()
     check_hosted_pipelines(root / "results")  # nothing to check yet
+
+
+def test_the_hosted_evaluator_s_runs_and_comparison_are_checked(tmp_path):
+    from clinical_rag.verify import check_evaluator
+
+    root = _copy(tmp_path)
+    check_evaluator(root / "results")
+    assert "Pearson correlation" in final.evaluator_text(root / "results")
+    path = root / "results" / f"{final.EVALUATOR_COMPARISON}.json"
+    _edit_json(path, lambda data: data[0]["faithfulness"].update(diff=0.5))
+    with pytest.raises(ValueError, match="doesn't get its saved comparison"):
+        check_evaluator(root / "results")
+    _edit_json(path, lambda data: data.reverse())
+    with pytest.raises(ValueError, match="compares other runs"):
+        final.evaluator_text(root / "results")
+
+
+def test_the_hosted_evaluator_s_saved_use_is_checked(tmp_path):
+    from clinical_rag.verify import check_evaluator
+
+    root = _copy(tmp_path)
+    path = root / "results" / f"{final.EVALUATOR_ROWS[0][2]}.json"
+    _edit_json(path, _set("summary", "usage", "allowance", value=9.0))
+    with pytest.raises(ValueError, match="saved use"):
+        check_evaluator(root / "results")
+
+
+def test_the_hosted_evaluator_must_score_the_same_answers(tmp_path):
+    root = _copy(tmp_path)
+    name = final.EVALUATOR_ROWS[0][2]
+    _edit_json(root / "results" / f"{name}.json", _set("meta", "generations_sha256", value="0"))
+    with pytest.raises(ValueError, match="scored another version"):
+        final.evaluator_text(root / "results")
+
+
+def test_the_hosted_evaluator_section_waits_for_every_run(tmp_path):
+    from clinical_rag.verify import check_evaluator
+
+    root = _copy(tmp_path)
+    (root / "results" / f"{final.EVALUATOR_ROWS[0][2]}.json").unlink()
+    assert final.evaluator_text(root / "results") == ""
+    with pytest.raises(ValueError, match="missing some of its runs"):
+        check_evaluator(root / "results")
+    (root / "results" / f"{final.EVALUATOR_COMPARISON}.json").unlink()
+    check_evaluator(root / "results")  # nothing to check yet
