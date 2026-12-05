@@ -318,7 +318,10 @@ def test_a_hosted_judge_is_reported_next_to_the_local_one(results):
     text = build(results)
     local, hosted = text.index("| `judge <m>` |"), text.index("| `api <m>` |")
     assert local < hosted  # in the order of JUDGES
-    assert "| Some API; hosted API; hardware and precision unknown | on | 100 | 25 |" in text
+    assert (
+        "| Some API; hosted API; hardware and precision unknown "
+        "| on (80 tokens per call) | 100 | 25 |" in text
+    )
     assert "| $0.05 |" in text
     assert "2 replies had no label, and 1 of them used the whole limit of 100 tokens." in text
     assert "Its 25 calls used 1,000 input and 2,500 output tokens (2,000 of them reasoning)" in text

@@ -31,7 +31,7 @@ SAME_INPUT = (
 )
 JUDGE = "m3_judge_validate_qwen3-4b-4bit"
 # every judge check, in the order the README shows them
-JUDGES = (JUDGE, "m3_judge_validate_glm-5.3")
+JUDGES = (JUDGE, "m3_judge_validate_glm-5.3", "m3_judge_validate_glm-5.3-flash")
 LABELS = ("yes", "no", "maybe")
 # (label, system in the retrieval run, name of its `crag ragas` run)
 ROWS = [
@@ -55,6 +55,12 @@ HOSTED_ROWS = [
 ]
 HOSTED_BASE = 3
 HOSTED_PIPELINES = "m3_significance_answers_pipelines"
+# the same answers as ROWS, scored again with a hosted evaluator, and each row compared with the
+# reranking row
+EVALUATOR = "glm-5.3-flash"
+EVALUATOR_JUDGE = f"m3_judge_validate_{EVALUATOR}"
+EVALUATOR_ROWS = [(label, system, f"{name}_{EVALUATOR}") for label, system, name in ROWS]
+EVALUATOR_COMPARISON = f"m3_ragas_significance_{EVALUATOR}"
 # Planned questions per row: the first ones in dataset order. Chosen from a timing sample
 # (results/m3_ragas_timing.json), not from any scores.
 RAGAS_N = 30
@@ -145,10 +151,10 @@ def _check_row(
     return generations, gen
 
 
-def ablation(results_dir: Path) -> dict | None:
+def ablation(results_dir: Path, rows_spec: list[tuple[str, str, str]] = ROWS) -> dict | None:
     """The five rows and the settings they share, or None until every run exists. Raises if a
     row's runs don't belong together, or if two rows can't be compared."""
-    names = [name for _, _, name in ROWS]
+    names = [name for _, _, name in rows_spec]
     if not all((results_dir / f"{name}.json").exists() for name in (RETRIEVAL, *names)):
         return None
     retrieval = _load(results_dir, RETRIEVAL)
@@ -157,7 +163,7 @@ def ablation(results_dir: Path) -> dict | None:
     first = runs[names[0]]["meta"]
     first_gen: tuple[str, dict] | None = None
     rows = []
-    for label, system, name in ROWS:
+    for label, system, name in rows_spec:
         meta, summary = runs[name]["meta"], runs[name]["summary"]
         _same(name, meta, names[0], first, SHARED)
         gen_name, gen = _check_row(results_dir, retrieval["meta"], system, name, meta)
@@ -165,12 +171,19 @@ def ablation(results_dir: Path) -> dict | None:
         _same(gen_name, gen, *first_gen, GENERATOR)
         if meta["question_ids"] != first["question_ids"] or summary["n"] != RAGAS_N:
             raise ValueError(f"{name} and {names[0]} cover different questions")
-        if systems[system]["n_queries"] != systems[ROWS[0][1]]["n_queries"]:
+        if systems[system]["n_queries"] != systems[rows_spec[0][1]]["n_queries"]:
             raise ValueError(f"{system} covers another number of questions")
-        rows.append({"label": label, "retrieval": systems[system], "ragas": summary})
+        rows.append(
+            {
+                "label": label,
+                "retrieval": systems[system],
+                "ragas": summary,
+                "generations": gen_name,
+            }
+        )
     return {
         "rows": rows,
-        "n_retrieval": systems[ROWS[0][1]]["n_queries"],
+        "n_retrieval": systems[rows_spec[0][1]]["n_queries"],
         "evaluation": first,
         "generator": first_gen[1],
         "hardware": describe(retrieval["meta"]),
@@ -253,8 +266,13 @@ def _cut_off(results_dir: Path, name: str, max_tokens: int | None) -> tuple[int,
 
 
 def _reasoning(meta: dict, usage: dict) -> str:
-    """Local runs always send enable_thinking=False; hosted ones keep the API's default."""
-    return "off" if "provider" not in meta else "on" if usage.get("reasoning") else "none"
+    """Local runs always send enable_thinking=False; hosted ones keep the API's default, so
+    how much they reason is shown as the reported reasoning tokens per call."""
+    if "provider" not in meta:
+        return "off"
+    if not usage.get("reasoning"):
+        return "none"
+    return f"on ({usage['reasoning'] / usage['calls']:,.0f} tokens per call)"
 
 
 def judge_text(results_dir: Path) -> str:
@@ -469,6 +487,98 @@ def hosted_pipelines_text(results_dir: Path) -> str:
     )
 
 
+def _rows(results_dir: Path, name: str) -> list[dict]:
+    text = (results_dir / f"{name}.jsonl").read_text("utf-8")
+    return [json.loads(line) for line in text.splitlines()]
+
+
+def _pearson(xs: list[float], ys: list[float]) -> float:
+    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+    cov = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True))
+    vx, vy = sum((x - mx) ** 2 for x in xs), sum((y - my) ** 2 for y in ys)
+    return cov / math.sqrt(vx * vy) if vx and vy else float("nan")
+
+
+def _diff(c: dict) -> str:
+    return f"{c['diff']:+.3f} ({c['ci95'][0]:+.2f} to {c['ci95'][1]:+.2f})"
+
+
+def evaluator_text(results_dir: Path) -> str:
+    """The same answers scored by the hosted evaluator, next to the local evaluator's scores,
+    each row compared with hybrid + reranking, or "" until every run exists."""
+    table = ablation(results_dir, EVALUATOR_ROWS)
+    local = ablation(results_dir)
+    if table is None or local is None:
+        return ""
+    for new, old in zip(table["rows"], local["rows"], strict=True):
+        if new["generations"] != old["generations"]:
+            raise ValueError(f"{new['label']}: the two evaluators scored different answers")
+    names = [name for _, _, name in EVALUATOR_ROWS]
+    base = names[HOSTED_BASE]
+    comparisons = _load(results_dir, EVALUATOR_COMPARISON)
+    others = [name for name in names if name != base]
+    if [(c["base"], c["new"]) for c in comparisons] != [(base, name) for name in others]:
+        raise ValueError(f"{EVALUATOR_COMPARISON} compares other runs")
+    against = {c["new"]: c for c in comparisons}
+    m = table["evaluation"]
+    lines = [
+        "| Pipeline | Faithfulness | Context recall | Answer correctness "
+        "| Faithfulness, 4B | Context recall, 4B | Answer correctness, 4B |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    diffs = [
+        "| Pipeline | Faithfulness | Context recall | Answer correctness |",
+        "|---|---|---|---|",
+    ]
+    for (label, _, name), new, old in zip(
+        EVALUATOR_ROWS, table["rows"], local["rows"], strict=True
+    ):
+        flash = " | ".join(score(new["ragas"], metric) for metric in METRICS)
+        small = " | ".join(score(old["ragas"], metric) for metric in METRICS)
+        lines.append(f"| {label} | {flash} | {small} |")
+        if c := against.get(name):
+            diffs.append(
+                f"| {label} | " + " | ".join(_diff(c[metric]) for metric in METRICS) + " |"
+            )
+    pairs = []
+    for metric in METRICS:
+        xs, ys = [], []
+        for (_, _, new_name), (_, _, old_name) in zip(EVALUATOR_ROWS, ROWS, strict=True):
+            new_rows = {r["qid"]: r for r in _rows(results_dir, new_name)}
+            for r in _rows(results_dir, old_name):
+                a, b = r.get(metric), new_rows.get(r["qid"], {}).get(metric)
+                if a is not None and b is not None and not (math.isnan(a) or math.isnan(b)):
+                    xs.append(a)
+                    ys.append(b)
+        pairs.append(f"{metric.replace('_', ' ')} r = {_pearson(xs, ys):.2f} ({len(xs)} answers)")
+    usage = {
+        key: sum(_load(results_dir, n)["summary"].get("usage", {}).get(key, 0) for n in names)
+        for key in ("calls", "allowance", "list_cost")
+    }
+    judge = ""
+    if (results_dir / f"{EVALUATOR_JUDGE}.json").exists():
+        a = _load(results_dir, EVALUATOR_JUDGE)["agreement"]
+        judge = (
+            f"As a yes/no/maybe judge, the same model agrees with the experts on "
+            f"{a['accuracy']:.3f} of {a['n']:,} questions (kappa {a['cohen_kappa']:.3f}; see "
+            "below). That checks it on a related task, not on RAGAS's own steps. "
+        )
+    return (
+        f"The same {RAGAS_N} answers per pipeline as above, scored again by `{m['evaluator']}` "
+        f"({m['evaluator_hardware']}; reply limit {m['evaluator_max_tokens']:,} tokens), with "
+        f"the same RAGAS {m['ragas']} metrics and embeddings `{m['embeddings']}`. The last three "
+        "columns repeat the 4B evaluator's scores from the table above.\n\n"
+        + "\n".join(lines)
+        + "\n\nEach pipeline compared with hybrid + reranking under this evaluator: the difference "
+        "and a paired bootstrap 95% interval (not adjusted for the 12 comparisons).\n\n"
+        + "\n".join(diffs)
+        + "\n\nHow closely the two evaluators agree on the same answers (Pearson correlation of "
+        f"their scores): {'; '.join(pairs)}. {judge}Its {usage['calls']:,} calls used "
+        f"${usage['list_cost']:.2f} at the provider's list price, and ${usage['allowance']:.2f} "
+        f"of the plan's allowance. With {RAGAS_N} questions, small differences can be chance.\n"
+    )
+
+
 def build(results_dir: Path) -> str:
     """Markdown for the README: the answer run, the ablation and the judge check, as far as they
     exist."""
@@ -481,6 +591,8 @@ def build(results_dir: Path) -> str:
         parts.append("### Every pipeline with the hosted model\n\n" + pipelines)
     if table := ablation(results_dir):
         parts.append("### Final ablation with RAGAS\n\n" + ablation_text(table))
+    if evaluator := evaluator_text(results_dir):
+        parts.append(f"### RAGAS with `{EVALUATOR}` as the evaluator\n\n" + evaluator)
     if judge := judge_text(results_dir):
         parts.append("### Checking the LLM judge against the experts\n\n" + judge)
     return "\n".join(parts)

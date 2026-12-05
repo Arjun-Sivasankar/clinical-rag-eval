@@ -1,0 +1,81 @@
+{
+  "meta": {
+    "generations": "m3_generate_bm25",
+    "generations_sha256": "d921a32193f28318",
+    "queries_sha256": "9cc1e5374f500ec4",
+    "docs_sha256": "6348f3c18f738177",
+    "evaluator": "glm-5.3-flash",
+    "evaluator_revision": "",
+    "evaluator_thinking": "API default",
+    "evaluator_stop": [],
+    "evaluator_max_tokens": 4096,
+    "concurrency": 2,
+    "evaluator_backend": "OpenCode Go API",
+    "evaluator_hardware": "hosted API (OpenCode Go); hardware and precision unknown",
+    "embeddings": "BAAI/bge-small-en-v1.5",
+    "embeddings_device": "cpu",
+    "ragas": "0.4.4",
+    "packages": {
+      "instructor": "1.18.0",
+      "openai": "3.60.0",
+      "sentence-transformers": "6.3.0",
+      "torch": "2.15.0"
+    },
+    "provider": "opencode-go",
+    "base_url": "https://opencode.ai/inference/go/openai/v1",
+    "question_ids": [
+      "21645374",
+      "16418930",
+      "9488747",
+      "17208539",
+      "10808977",
+      "23831910",
+      "26037986",
+      "26852225",
+      "17113061",
+      "10966337",
+      "25432938",
+      "18847643",
+      "18239988",
+      "25957366",
+      "24866606",
+      "26578404",
+      "11729377",
+      "17096624",
+      "22694248",
+      "22990761",
+      "19394934",
+      "11481599",
+      "21669959",
+      "23806388",
+      "17919952",
+      "10966943",
+      "23690198",
+      "17940352",
+      "20537205",
+      "28707539"
+    ],
+    "finished_utc": "2026-12-05T07:20:44+00:00"
+  },
+  "summary": {
+    "n": 30,
+    "faithfulness": 0.6873388648388647,
+    "faithfulness_failed": 0,
+    "context_recall": 0.6,
+    "context_recall_failed": 0,
+    "answer_correctness": 0.3915868263769893,
+    "answer_correctness_failed": 0,
+    "seconds_per_sample": {
+      "p50": 25.805,
+      "p95": 36.64999999999999
+    },
+    "usage": {
+      "calls": 180,
+      "input": 254030,
+      "output": 54238,
+      "reasoning": 705,
+      "allowance": 0.061958,
+      "list_cost": 0.061958
+    }
+  }
+}

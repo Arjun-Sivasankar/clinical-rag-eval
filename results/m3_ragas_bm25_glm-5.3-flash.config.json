@@ -1,0 +1,25 @@
+{
+  "generations": "m3_generate_bm25",
+  "generations_sha256": "d921a32193f28318",
+  "queries_sha256": "9cc1e5374f500ec4",
+  "docs_sha256": "6348f3c18f738177",
+  "evaluator": "glm-5.3-flash",
+  "evaluator_revision": "",
+  "evaluator_thinking": "API default",
+  "evaluator_stop": [],
+  "evaluator_max_tokens": 4096,
+  "concurrency": 2,
+  "evaluator_backend": "OpenCode Go API",
+  "evaluator_hardware": "hosted API (OpenCode Go); hardware and precision unknown",
+  "embeddings": "BAAI/bge-small-en-v1.5",
+  "embeddings_device": "cpu",
+  "ragas": "0.4.4",
+  "packages": {
+    "instructor": "1.18.0",
+    "openai": "3.60.0",
+    "sentence-transformers": "6.3.0",
+    "torch": "2.15.0"
+  },
+  "provider": "opencode-go",
+  "base_url": "https://opencode.ai/inference/go/openai/v1"
+}
