@@ -22,10 +22,10 @@ rebuilt from `results/` on every change).
 answers to all 1,000 questions and the API in Docker are done. So are the RAGAS scores, for 30
 questions per pipeline. The LLM judge has been checked against the experts' labels: the small
 local model isn't good enough to use, and GLM-5.3 through the OpenCode Go API agrees with the
-experts on about four questions in five, as does the far cheaper GLM-5.3 Flash. Flash also scored
-the RAGAS answers a second time, and agrees poorly with the 4B evaluator. DeepSeek V4.1 Flash through the same API answers the
-1,000 questions from the same abstracts far better than the local model, and with it only
-BM25 gives clearly worse answers than hybrid + reranking (see
+experts on about four questions in five, as does the far cheaper GLM-5.3 Flash. Flash also
+scored the RAGAS answers a second time, and agrees poorly with the 4B evaluator. DeepSeek V4.1
+Flash through the same API answers the 1,000 questions from the same abstracts far better than
+the local model, and with it only BM25 gives clearly worse answers than hybrid + reranking (see
 [Answer quality](#answer-quality-m3)). A recorded Langfuse trace comes next. The demo
 (`space/`) works locally, but isn't published. See the
 [milestones](https://github.com/Arjun-Sivasankar/clinical-rag-eval/milestones).
@@ -503,31 +503,34 @@ For each question, a judge read the question and the article's own conclusion, a
   tune it on. The pipeline's answers are still scored by reading their `Answer:` line, not by a
   judge. Other judges that could run on the Mac, such as Qwen3-4B with thinking on or the 8B model
   in `notebooks/`, haven't been tried.
-- **GLM-5.3 Flash judges as well as GLM-5.3, for about a twelfth of the cost.** With the same
-  prompt and reply limit, it agrees with the experts on 0.792 of the questions (kappa 0.647),
+- **GLM-5.3 Flash judges about as well as GLM-5.3, for about a twelfth of the plan's allowance.**
+  With the same prompt and reply limit, it agrees with the experts on 0.792 of the questions (kappa 0.647),
   against 0.790 (0.651) for GLM-5.3, and every reply had a label. It reports about 2 reasoning
   tokens per call, against 197, so it hardly reasons at all, and its median reply took about 1 s
   instead of 6 s. Its 1,000 calls used $0.03 of the plan's allowance, against $0.33. With one run
-  each, the 2-question difference in accuracy says nothing about which is better. That's why it
-  is the second RAGAS evaluator below.
+  each, the 2-question difference in accuracy says nothing about which is better. GLM-5.3 was
+  tried as a RAGAS evaluator first, but it reasoned so long that, on 3 test answers, 6 of 9 replies
+  were cut off at 4,096 tokens and 3 of 9 at 8,192. So Flash is the second RAGAS evaluator below.
 - The RAGAS evaluator is a 4B model, quantized to 4 bits, that hasn't been checked against
   experts. The same model, used as the yes/no/maybe judge, agreed poorly with the experts (see
   above), so treat the RAGAS scores with extra care. The scores depend on it and on the RAGAS version, so compare them only within this
   table. The number of questions (30) came from a timing sample (`results/m3_ragas_timing.json`),
   not from the scores. They're the first 30 in dataset order. Per-answer scores are in `results/m3_ragas_*.jsonl`.
-- **A second RAGAS evaluator agrees on only one difference: query rewriting's answers are less
-  faithful.** GLM-5.3 Flash scored the same 150 answers (30 per pipeline). It puts rewriting's
+- **A second RAGAS evaluator gives at most a hint: both score query rewriting's faithfulness
+  lowest.** GLM-5.3 Flash scored the same 150 answers (30 per pipeline). It puts rewriting's
   faithfulness 0.142 below hybrid + reranking (95% interval -0.26 to -0.02), and the 4B evaluator
-  0.104 below (-0.21 to -0.01). Flash also scores rewriting's answer correctness 0.081 lower (-0.13
-  to -0.03), where the 4B evaluator sees no difference (+0.005, -0.03 to +0.04). The other ten
-  intervals include zero. Answer by answer, the two evaluators agree poorly (Pearson r 0.21 to
-  0.31), and Flash's context recall and answer correctness are lower for every pipeline. So these
-  scores depend a lot on the evaluator: compare rows within one evaluator's table, not across them.
-  Flash was checked against the experts as a yes/no/maybe judge, not on RAGAS's own steps. The
-  intervals aren't adjusted for the 12 comparisons, and 30 questions can't show small
-  differences. The scores are in `results/m3_ragas_*_glm-5.3-flash.*`, and the comparisons in
-  `results/m3_ragas_significance_glm-5.3-flash.json`. Its 900 calls used $0.31 of the plan's
-  allowance.
+  0.104 below (-0.21 to -0.01). Both intervals only just miss zero, and with a correction for the
+  12 comparisons in each table, neither would. Flash also scores rewriting's answer correctness
+  0.081 lower (-0.13 to -0.03), where the 4B evaluator sees no difference (+0.005, -0.03 to
+  +0.04); that one stays below zero with the correction (-0.16 to -0.02), but only under one
+  evaluator. The other ten intervals include zero. Answer by answer, the two evaluators agree
+  poorly (Pearson r 0.21 to 0.31), and Flash's context recall and answer correctness are lower for
+  every pipeline. So these scores depend a lot on the evaluator: compare rows within one
+  evaluator's table, not across them. Flash was checked against the experts as a yes/no/maybe
+  judge, not on RAGAS's own steps, and 30 questions can't show small differences. The scores are
+  in `results/m3_ragas_*_glm-5.3-flash.*`, and the comparisons in
+  `results/m3_ragas_significance_glm-5.3-flash.json`. Its 900 saved calls used $0.31 of the plan's
+  allowance; test runs used about $0.13 more.
 
 ## Words used here
 

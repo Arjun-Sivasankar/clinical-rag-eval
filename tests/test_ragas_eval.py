@@ -334,6 +334,8 @@ class FakeAPI:
                         "usage": usage,
                     }
                 ).encode()
+                if isinstance(usage, str):  # a reply that isn't JSON
+                    data = usage.encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(data)))
@@ -435,3 +437,29 @@ def test_a_hosted_evaluator_stops_when_a_cost_isnt_counted(usage):
         with pytest.raises(BudgetExceeded):
             asyncio.run(run())
     assert len(saved) == 1 and len(api.seen) == 1  # that call is kept, the next one refused
+
+
+def test_a_hosted_evaluator_stops_when_a_call_fails_before_its_cost_is_known():
+    from clinical_rag.generate import BudgetExceeded
+    from clinical_rag.ragas_eval import Meter
+
+    class Closed:  # nothing listens on port 9, so every call fails to connect
+        url = "http://127.0.0.1:9/v1"
+
+    meter = Meter(max_allowance=5.0)
+    saved, run = _hosted_recall(Closed, meter, 2)
+    with pytest.raises(BudgetExceeded, match="before its cost was known"):
+        asyncio.run(run())
+    assert saved == [] and meter.stopped  # and the client's retry was refused
+
+
+def test_a_hosted_evaluator_stops_when_a_reply_cant_be_read():
+    from clinical_rag.generate import BudgetExceeded
+    from clinical_rag.ragas_eval import Meter
+
+    meter = Meter(max_allowance=5.0)
+    with FakeAPI("not json") as api:
+        saved, run = _hosted_recall(api, meter, 2)
+        with pytest.raises(BudgetExceeded, match="couldn't be read"):
+            asyncio.run(run())
+    assert saved == []

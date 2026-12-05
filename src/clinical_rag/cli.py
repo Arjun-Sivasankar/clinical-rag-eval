@@ -740,8 +740,13 @@ def cmd_ragas(args) -> None:
     done = open_run(rows_path, config)
     todo = [x for x in samples if x["qid"] not in done]
     meter = None
+    # what earlier attempts spent on samples they didn't save (cut short, failed or stopped)
+    discarded_path = s.results_dir / f"{args.name}.discarded.json"
+    discarded = 0.0
+    if discarded_path.exists():
+        discarded = json.loads(discarded_path.read_text("utf-8"))["allowance"]
     if hosted:
-        meter = Meter(args.max_allowance, _spent(done), hosted["session_header"])
+        meter = Meter(args.max_allowance, _spent(done) + discarded, hosted["session_header"])
     else:
         check_endpoint(setup["base_url"])  # fail fast on a wrong URL or a server that is down
         check_thinking_off(setup["base_url"], args.model)
@@ -775,6 +780,12 @@ def cmd_ragas(args) -> None:
             raise SystemExit(
                 f"{args.name}: {e}; {len(done)} of {len(samples)} samples scored"
             ) from None
+        finally:  # also after a crash or Ctrl-C, so the next attempt counts this spending
+            if meter is not None and meter.spent - _spent(done) > discarded + 1e-9:
+                discarded_path.write_text(
+                    json.dumps({"allowance": round(meter.spent - _spent(done), 6)}) + "\n",
+                    encoding="utf-8",
+                )
     scores = [done[x["qid"]] for x in samples if x["qid"] in done]
     meta = {
         **config,
@@ -969,7 +980,10 @@ def main(argv: list[str] | None = None) -> None:
     pr.add_argument("--evaluator-hardware")
     pr.add_argument("--provider", choices=sorted(PROVIDERS), help="a hosted API instead")
     pr.add_argument(
-        "--max-allowance", type=float, help="stop before going over this many USD (hosted)"
+        "--max-allowance",
+        type=float,
+        help="stop once the run has used this much (USD; hosted). Calls already under way "
+        "still finish, so it can go over by up to one call per worker",
     )
     pr.add_argument("--embeddings", default="BAAI/bge-small-en-v1.5")
     pr.add_argument("--max-tokens", type=int, default=1024, help="per evaluator reply")

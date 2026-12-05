@@ -160,6 +160,8 @@ def check_evaluator(results: Path) -> None:
     check_ragas(results, names, final.EVALUATOR_COMPARISON, None)
     for name in names:
         rows, summary = read_rows(results / f"{name}.jsonl"), _json(results, name)["summary"]
+        if any(r.get("stopped") or not r.get("usage", {}).get("calls") for r in rows):
+            raise ValueError(f"{name} has rows without their calls' use, or cut short")
         if not same(usage_totals(rows), summary.get("usage")):
             raise ValueError(f"{name}'s rows don't add up to its saved use")
     final.evaluator_text(results)  # the runs belong together and scored the same answers

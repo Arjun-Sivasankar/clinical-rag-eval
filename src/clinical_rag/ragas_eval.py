@@ -74,8 +74,10 @@ _SAMPLE_USAGE: contextvars.ContextVar[dict | None] = contextvars.ContextVar(
 class Meter:
     """Counts what a hosted evaluator's calls cost, for each sample and for the whole run, and
     refuses a call once the run's cap is reached, or after a call whose cost wasn't reported or
-    didn't come from the plan's allowance. `spent` starts at what a resumed run's saved rows
-    used. Each request gets a fresh session id in `session_header`."""
+    didn't come from the plan's allowance, or that failed in a way that may still be billed (a
+    timeout or a dropped connection). `spent` starts at what earlier attempts of the run used.
+    Calls already under way when the cap is reached still finish, so a run can go over its cap
+    by up to one call per worker. Each request gets a fresh session id in `session_header`."""
 
     def __init__(self, max_allowance: float, spent: float = 0.0, session_header: str | None = None):
         self.max_allowance = max_allowance
@@ -95,7 +97,11 @@ class Meter:
         if response.status_code >= 400:
             return
         await response.aread()
-        usage = response.json().get("usage") or {}
+        try:
+            usage = response.json().get("usage") or {}
+        except ValueError:  # not JSON: the call may still have been billed
+            self.stopped = "the API's reply couldn't be read, so its cost isn't known"
+            return
         billed = usage.get("opencode") or {}
         allowance = billed.get("allowance")
         if not isinstance(allowance, int | float):
@@ -118,6 +124,21 @@ class Meter:
         for key, value in counts.items():
             if isinstance(value, int | float):
                 record[key] = record.get(key, 0) + value
+
+
+class _MeteredTransport(httpx.AsyncHTTPTransport):
+    """Stops the meter when a call fails before its reply arrives: it may still be billed."""
+
+    def __init__(self, meter: Meter):
+        super().__init__()
+        self.meter = meter
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        try:
+            return await super().handle_async_request(request)
+        except httpx.TransportError as e:
+            self.meter.stopped = f"a call failed before its cost was known ({type(e).__name__})"
+            raise
 
 
 def make_llm(
@@ -150,14 +171,16 @@ def make_llm(
         http = httpx.AsyncClient(
             timeout=300.0,  # reasoning models can take minutes
             event_hooks={"request": [meter.on_request], "response": [meter.on_response]},
+            transport=_MeteredTransport(meter),
         )
-        # one retry: a timed-out call may still be billed
+        # the client retries a rate limit or a server error, which isn't billed; after a
+        # timeout or a dropped connection, which may be, the meter refuses the retry
         client = AsyncOpenAI(
             base_url=base_url,
             api_key=api_key,
             http_client=http,
             default_headers=headers or {},
-            max_retries=1,
+            max_retries=2,
         )
         local = {}
     return llm_factory(
@@ -187,15 +210,16 @@ def make_metrics(llm, embeddings) -> dict:
     }
 
 
-def _stopped_by_cap(e: BaseException | None) -> bool:
-    """True if the error, or one it was raised from, is the spending cap refusing a call."""
+def _stopped_by_cap(e: BaseException | None) -> str | None:
+    """The cap's message if the error, or one it was raised from, is the spending cap refusing
+    a call."""
     seen = set()
     while e is not None and id(e) not in seen:
         if isinstance(e, BudgetExceeded):
-            return True
+            return str(e)
         seen.add(id(e))
         e = e.__cause__ or e.__context__
-    return False
+    return None
 
 
 async def _score_one(sample: dict, metrics: dict) -> dict:
@@ -224,8 +248,8 @@ async def _score_one(sample: dict, metrics: dict) -> dict:
         try:
             out[name] = float((await calls[name](metric)).value)
         except Exception as e:  # noqa: BLE001  - a bad evaluator reply must not stop the run
-            if _stopped_by_cap(e):  # not a score: the row isn't saved, and a resumed run redoes it
-                out["stopped"] = True
+            if reason := _stopped_by_cap(e):  # not a score: the row isn't saved, and is redone
+                out["stopped"] = reason
             out[name] = float("nan")
             out[f"{name}_error"] = f"{type(e).__name__}: {e}"[:300]
     out["seconds"] = round(time.perf_counter() - start, 2)
@@ -305,8 +329,7 @@ async def score_in_batches(
         cut = [r for r in rows if r.get("stopped")]
         if cut:
             on_batch([r for r in rows if not r.get("stopped") and not all_failed(r, list(metrics))])
-            first = next(v for k, v in cut[0].items() if k.endswith("_error"))
-            raise BudgetExceeded(first)
+            raise BudgetExceeded(cut[0]["stopped"])
         ok = [r for r in rows if not all_failed(r, list(metrics))]
         if rows and not ok:
             first = next((v for k, v in rows[0].items() if k.endswith("_error")), "unknown")
